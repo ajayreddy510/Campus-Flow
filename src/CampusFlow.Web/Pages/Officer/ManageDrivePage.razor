@@ -1,0 +1,175 @@
+@page "/manage/drives/{Id:int}"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>@(_d?.Drive.CompanyName ?? "Drive") · CampusFlow</PageTitle>
+<a class="back" href="/manage/drives">← Drives</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @{ var f = _d!.Drive; }
+    <div class="page-head">
+        <span class="logo-tile lg" aria-hidden="true">@DriveCard.Initials(f.CompanyName)</span>
+        <div class="grow"><h1 tabindex="-1">@f.CompanyName</h1><p>@f.RoleTitle · <Pill Tone="@Fmt.Tone(_d.Status)">@_d.Status</Pill> @if (_d.Status == DriveStatus.Open) { <Deadline At="f.RegistrationDeadline!.Value" Accepting="_d.AcceptingRegistrations" /> }</p></div>
+        <div class="actions">
+            @if (_d.Status is DriveStatus.Draft or DriveStatus.Open or DriveStatus.Closed) { <a class="btn" href="/manage/drives/@Id/edit"><Icon Name="edit" />Edit</a> }
+            @switch (_d.Status)
+            {
+                case DriveStatus.Draft:
+                    <button type="button" class="btn" @onclick="@(() => _dialog = "delete")"><Icon Name="trash" />Delete</button>
+                    <button type="button" class="btn btn-primary" @onclick="@(() => _dialog = "open")">Open for registration</button>
+                    break;
+                case DriveStatus.Open:
+                    <button type="button" class="btn" @onclick="@(() => _dialog = "cancel")">Cancel drive</button>
+                    <button type="button" class="btn" disabled="@Busy" @onclick="() => SetStatus(DriveStatus.Closed)">Close registration</button>
+                    break;
+                case DriveStatus.Closed:
+                    <button type="button" class="btn" @onclick="@(() => _dialog = "cancel")">Cancel drive</button>
+                    <button type="button" class="btn" disabled="@Busy" @onclick="() => SetStatus(DriveStatus.Open)">Reopen</button>
+                    <button type="button" class="btn btn-primary" @onclick="@(() => _dialog = "complete")">Mark completed</button>
+                    break;
+            }
+        </div>
+    </div>
+    <div class="tabs page-tabs" role="group" aria-label="Section">
+        @foreach (var (key, label) in Tabs) { <button type="button" aria-pressed="@(_tab == key ? "true" : "false")" class="@(_tab == key ? "on" : "")" @onclick="() => _tab = key">@label</button> }
+    </div>
+
+    @if (_tab == "candidates")
+    {
+        <div class="filters">
+            <label class="search"><Icon Name="search" /><span class="sr-only">Search candidates</span><input type="search" placeholder="Name or roll number" @bind="_search" @bind:event="oninput" /></label>
+            <label class="select-inline">Show <select @bind="_filter"><option value="">Everyone</option>@foreach (var s in Enum.GetValues<RegistrationStatus>()) { <option value="@s">@Fmt.Name(s)</option> }</select></label>
+            <span class="grow"></span>
+            <button type="button" class="btn" @onclick="@(() => _dialog = "message")"><Icon Name="send" />Message</button>
+            <button type="button" class="btn" disabled="@(Busy || _candidates.Count == 0)" @onclick="Export"><Icon Name="download" />Export</button>
+        </div>
+        @if (_candidates.Count == 0) { <Empty Icon="users" Title="No registrations yet" Text="@(_d.Status == DriveStatus.Draft ? "Open the drive to announce it to eligible students." : "Check the Responses tab to see who is still to answer.")" /> }
+        else
+        {
+            @if (_picked.Count > 0)
+            {
+                <div class="bulk">
+                    <strong>@_picked.Count selected</strong>
+                    <label>Stage <select @bind="_stage.StageId">@foreach (var s in _d.Stages) { <option value="@s.Id">@s.Name</option> }</select></label>
+                    <label>Outcome <select @bind="_stage.Outcome">@foreach (var o in Enum.GetValues<StageOutcome>()) { <option value="@o">@(o == StageOutcome.Selected ? "Selected (final offer)" : o)</option> }</select></label>
+                    <label class="grow">Note <input maxlength="500" placeholder="Optional, sent to candidates" @bind="_stage.Note" /></label>
+                    <label class="check"><input type="checkbox" @bind="_stage.Notify" />Notify</label>
+                    <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="ApplyStage">Apply</button>
+                </div>
+            }
+            <div class="table-wrap card flush"><table class="table">
+                <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked="@(Pickable.Any() && Pickable.All(c => _picked.Contains(c.RegistrationId)))" @onchange="PickAll" /></th><th>Candidate</th><th>Department</th><th>CGPA</th><th>Status</th><th>Current stage</th><th>Resume</th></tr></thead>
+                <tbody>
+                    @foreach (var c in Shown)
+                    {
+                        <tr @key="c.RegistrationId">
+                            <td>@if (c.Status != RegistrationStatus.Withdrawn) { <input type="checkbox" aria-label="@($"Select {c.FullName}")" checked="@_picked.Contains(c.RegistrationId)" @onchange="() => Pick(c.RegistrationId)" /> }</td>
+                            <td><strong>@c.FullName</strong><br /><span class="muted">@c.RollNumber</span></td><td>@c.Department</td><td>@Fmt.Num(c.Cgpa)</td>
+                            <td><Pill Tone="@Fmt.Tone(c.Status)">@Fmt.Name(c.Status)</Pill></td><td>@(c.CurrentStageName == null ? "–" : $"{c.CurrentStageName}: {c.CurrentOutcome}")</td>
+                            <td>@if (c.ResumeUrl != null) { <a href="@c.ResumeUrl" target="_blank" rel="noopener noreferrer">Open</a> } else { <span class="muted">None</span> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    }
+    else if (_tab == "responses")
+    {
+        @if (_d.Status == DriveStatus.Draft) { <p class="note">This is a preview. @Fmt.Plural(_a!.Eligible, "student") will be told when you open the drive.</p> }
+        <div class="stats">
+            <div class="stat"><b>@_a!.Eligible</b><span>eligible students</span></div><div class="stat"><b>@_a.Seen</b><span>have seen the drive</span></div><div class="stat"><b>@_a.Registered</b><span>registered</span></div>
+            <div class="stat"><b>@_a.Declined</b><span>not interested</span></div><div class="stat @(_a.NoResponse > 0 ? "stat-call" : "")"><b>@_a.NoResponse</b><span>no response yet</span></div>
+        </div>
+        <section class="card">
+            <div class="section-head"><div><h2>Waiting for a response</h2><p class="muted">@(_a.LastReminderAt == null ? "No manual reminder sent yet." : $"Last reminder {Fmt.Ago(_a.LastReminderAt.Value)}.") An automatic one goes out in the last 24 hours.</p></div>
+                @if (_d.AcceptingRegistrations && _a.NoResponse > 0) { <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="Remind"><Icon Name="bell" />Remind @Fmt.Plural(_a.NoResponse, "student")</button> }</div>
+            @if (_a.Waiting.Count == 0) { <p class="muted">Every eligible student has responded.</p> }
+            else
+            {
+                <div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Seen the drive</th></tr></thead>
+                    <tbody>@foreach (var w in _a.Waiting) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.Seen ? "Yes" : "Not yet")</td></tr> }</tbody></table></div>
+            }
+        </section>
+        @if (_a.DeclinedStudents.Count > 0)
+        {
+            <section class="card"><h2>Not interested</h2><div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Reason</th></tr></thead>
+                <tbody>@foreach (var w in _a.DeclinedStudents) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.DeclineReason ?? "Not given")</td></tr> }</tbody></table></div></section>
+        }
+    }
+    else if (_tab == "import")
+    {
+        <section class="card">
+            <h2>Import round results</h2>
+            @if (_d.Status is DriveStatus.Draft or DriveStatus.Cancelled) { <p class="muted">Open the drive before importing results.</p> }
+            else
+            {
+                <ImportPanel Path="@($"drives/{Id}/import")" TemplatePath="@($"drives/{Id}/import/template")" Query="@($"&addMissing={(_addMissing ? "true" : "false")}&notify={(_notify ? "true" : "false")}")" OnImported="Refresh"
+                             Help="@($"Use columns Roll number (or Email), Stage, Outcome and Note. Stages: {string.Join(", ", _d.Stages.Select(s => s.Name))}. Outcomes: Shortlisted, Cleared, Selected, Rejected, Absent. Nothing is saved until you confirm.")">
+                    <Options>
+                        <label class="check"><input type="checkbox" @bind="_addMissing" />Add students from the file who are not registered yet</label>
+                        <label class="check"><input type="checkbox" @bind="_notify" />Notify candidates about their result</label>
+                    </Options>
+                </ImportPanel>
+            }
+        </section>
+    }
+    else
+    {
+        <div class="stack">
+            <dl class="facts">
+                <div><dt>Package</dt><dd>@Fmt.Pay(f.PackageLpa, f.StipendMonthly)</dd></div><div><dt>Type</dt><dd>@Fmt.Name(f.JobType)</dd></div><div><dt>Location</dt><dd>@(f.Location ?? "Not specified")</dd></div>
+                <div><dt>Register by</dt><dd>@Fmt.When(f.RegistrationDeadline)</dd></div><div><dt>Drive date</dt><dd>@Fmt.When(f.DriveDate)</dd></div>
+                <div><dt>Departments</dt><dd>@(f.Departments.Count == 0 ? "All" : string.Join(", ", f.Departments))</dd></div><div><dt>Class of</dt><dd>@(f.GraduationYears.Count == 0 ? "Any" : string.Join(", ", f.GraduationYears))</dd></div>
+                <div><dt>Minimum CGPA</dt><dd>@Fmt.Num(f.MinCgpa)</dd></div><div><dt>10th / 12th</dt><dd>@Fmt.Num(f.MinTenthPercent)% / @Fmt.Num(f.MinTwelfthPercent)%</dd></div><div><dt>Backlogs allowed</dt><dd>@f.MaxActiveBacklogs</dd></div>
+            </dl>
+            <section class="card"><h2>About the role</h2><p class="prose">@f.Description</p></section>
+            <section class="card"><h2>Selection process</h2><StageTrack Stages="_d.Stages" /></section>
+        </div>
+    }
+</AsyncView>
+@if (_dialog == "open") { <Confirm Title="Open this drive?" Message="@($"{Fmt.Plural(_a!.Eligible, "eligible student")} will be notified and can start registering.")" Action="Open drive" Busy="Busy" OnConfirm="() => SetStatus(DriveStatus.Open)" OnCancel="CloseDialog" /> }
+@if (_dialog == "complete") { <Confirm Title="Mark as completed?" Message="Do this once every result is recorded. A completed drive cannot be reopened or edited." Action="Mark completed" Busy="Busy" OnConfirm="() => SetStatus(DriveStatus.Completed)" OnCancel="CloseDialog" /> }
+@if (_dialog == "cancel") { <Confirm Title="Cancel this drive?" Message="Registered candidates will be told it is cancelled. This cannot be undone." Action="Cancel drive" Danger Busy="Busy" OnConfirm="() => SetStatus(DriveStatus.Cancelled)" OnCancel="CloseDialog" /> }
+@if (_dialog == "delete") { <Confirm Title="Delete this draft?" Message="This cannot be undone." Action="Delete draft" Danger Busy="Busy" OnConfirm="Delete" OnCancel="CloseDialog" /> }
+@if (_dialog == "message") { <ManualBroadcastModal DriveId="Id" OnClose="CloseDialog" /> }
+@code {
+    [Parameter] public int Id { get; set; }
+    private static readonly (string, string)[] Tabs = [("candidates", "Candidates"), ("responses", "Responses"), ("import", "Import results"), ("details", "Details")];
+    private DriveDetailDto? _d;
+    private AssuranceDto? _a;
+    private List<CandidateDto> _candidates = [];
+    private readonly HashSet<int> _picked = [];
+    private readonly StageUpdateRequest _stage = new();
+    private string _tab = "candidates", _search = "", _filter = "";
+    private string? _dialog;
+    private bool _addMissing, _notify = true;
+
+    private IEnumerable<CandidateDto> Shown => _candidates.Where(c => (_filter == "" || c.Status.ToString() == _filter) && $"{c.FullName} {c.RollNumber}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<CandidateDto> Pickable => Shown.Where(c => c.Status != RegistrationStatus.Withdrawn);
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh()
+    {
+        _d = await Api.Get<DriveDetailDto>($"drives/{Id}");
+        _candidates = await Api.Get<List<CandidateDto>>($"drives/{Id}/candidates");
+        _a = await Api.Get<AssuranceDto>($"drives/{Id}/assurance");
+        if (_d.Stages.All(s => s.Id != _stage.StageId)) _stage.StageId = _d.Stages.FirstOrDefault()?.Id ?? 0;
+    }
+
+    private void CloseDialog() => _dialog = null;
+    private void Pick(int id) { if (!_picked.Remove(id)) _picked.Add(id); }
+    private void PickAll(ChangeEventArgs e) { foreach (var c in Pickable.ToList()) if (e.Value is true) _picked.Add(c.RegistrationId); else _picked.Remove(c.RegistrationId); }
+
+    private Task SetStatus(DriveStatus s) => Run(async () => { await Api.Post($"drives/{Id}/status", new DriveStatusRequest { Status = s }); _dialog = null; await Refresh(); }, $"Drive is now {s.ToString().ToLower()}.");
+    private Task Delete() => Run(async () => { await Api.Delete($"drives/{Id}"); Nav.NavigateTo("/manage/drives"); }, "Draft deleted.");
+    private Task Export() => Run(() => Api.Download($"drives/{Id}/candidates/export", "candidates.xlsx"));
+    private Task Remind() => Run(async () => { var n = (await Api.Post<CountDto>($"drives/{Id}/remind")).Count; await Refresh(); Toasts.Success($"Reminder sent to {Fmt.Plural(n, "student")}."); });
+    private Task ApplyStage() => Run(async () =>
+    {
+        _stage.RegistrationIds = [.. _picked];
+        var n = (await Api.Post<CountDto>($"drives/{Id}/stage", _stage)).Count;
+        _picked.Clear();
+        _stage.Note = null;
+        await Refresh();
+        Toasts.Success($"{Fmt.Plural(n, "candidate")} updated.");
+    });
+}

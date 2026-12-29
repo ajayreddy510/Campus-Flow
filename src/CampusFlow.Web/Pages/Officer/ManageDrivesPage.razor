@@ -1,0 +1,26 @@
+@page "/manage/drives"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Drives · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Drives</h1></div><a class="btn btn-primary" href="/manage/drives/new"><Icon Name="plus" />New drive</a></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="filters">
+        <label class="search"><Icon Name="search" /><span class="sr-only">Search drives</span><input type="search" placeholder="Company or role" @bind="_search" @bind:event="oninput" /></label>
+        <label class="select-inline">Status <select @bind="_status"><option value="">All</option>@foreach (var s in Enum.GetValues<DriveStatus>()) { <option value="@s">@s</option> }</select></label>
+    </div>
+    @if (Shown.Count == 0) { <Empty Title="@(_all.Count == 0 ? "No drives yet" : "No drives match")" Text="@(_all.Count == 0 ? "Create a drive, then open it to announce it to eligible students." : "Clear the search or pick another status.")" /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table">
+            <thead><tr><th>Drive</th><th>Status</th><th>Register by</th><th>Package</th><th>Registered</th></tr></thead>
+            <tbody>@foreach (var d in Shown) { <tr @key="d.Id"><td><a href="/manage/drives/@d.Id"><strong>@d.CompanyName</strong></a><br /><span class="muted">@d.RoleTitle</span></td><td><Pill Tone="@Fmt.Tone(d.Status)">@d.Status</Pill></td><td class="nowrap">@Fmt.When(d.RegistrationDeadline)</td><td class="nowrap">@Fmt.Pay(d.PackageLpa, d.StipendMonthly)</td><td>@d.RegistrationCount</td></tr> }</tbody>
+        </table></div>
+    }
+</AsyncView>
+@code {
+    private List<DriveSummaryDto> _all = [];
+    private string _search = "", _status = "";
+    private List<DriveSummaryDto> Shown => _all.Where(d => (_status == "" || d.Status.ToString() == _status) && $"{d.CompanyName} {d.RoleTitle}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _all = await Api.Get<List<DriveSummaryDto>>("drives"));
+}

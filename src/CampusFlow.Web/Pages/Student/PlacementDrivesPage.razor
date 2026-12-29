@@ -1,0 +1,44 @@
+@page "/drives"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Placement drives · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Placement drives</h1><p>Your eligibility is checked against each drive's criteria.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="filters">
+        <label class="search"><Icon Name="search" /><span class="sr-only">Search drives</span><input type="search" placeholder="Company, role or location" @bind="_search" @bind:event="oninput" /></label>
+        <div class="tabs" role="group" aria-label="Show">
+            @foreach (var (key, label) in Views) { <button type="button" aria-pressed="@(_view == key ? "true" : "false")" class="@(_view == key ? "on" : "")" @onclick="() => _view = key">@label <span>@All.Count(d => Match(d, key))</span></button> }
+        </div>
+        <label class="select-inline"><span class="sr-only">Sort</span><select @bind="_sort"><option value="deadline">Closing soonest</option><option value="pay">Highest package</option><option value="new">Newest</option></select></label>
+    </div>
+    @if (Shown.Count == 0) { <Empty Title="No drives here" Text="@(_search.Length > 0 ? "Try a different search." : "New drives will appear as soon as they are published.")" /> }
+    <div class="drive-list">@foreach (var d in Shown) { <DriveCard Drive="d" @key="d.Id" /> }</div>
+</AsyncView>
+@code {
+    private static readonly (string, string)[] Views = [("eligible", "For you"), ("open", "All open"), ("past", "Closed")];
+    private List<DriveSummaryDto> All = [];
+    private string _search = "", _view = "eligible", _sort = "deadline";
+
+    private static bool Match(DriveSummaryDto d, string view) => view switch
+    {
+        "eligible" => d.AcceptingRegistrations && d.Eligible == true, "open" => d.AcceptingRegistrations, _ => !d.AcceptingRegistrations
+    };
+
+    private List<DriveSummaryDto> Shown
+    {
+        get
+        {
+            var q = All.Where(d => Match(d, _view) && $"{d.CompanyName} {d.RoleTitle} {d.Location}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+            return (_sort switch
+            {
+                "pay" => q.OrderByDescending(d => d.PackageLpa ?? 0),
+                "deadline" when _view != "past" => q.OrderBy(d => d.RegistrationDeadline),
+                "deadline" => q.OrderByDescending(d => d.RegistrationDeadline),
+                _ => q
+            }).ToList();
+        }
+    }
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => All = await Api.Get<List<DriveSummaryDto>>("drives"));
+}

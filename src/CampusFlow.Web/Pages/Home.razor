@@ -1,0 +1,50 @@
+@page "/"
+@layout PublicLayout
+@inject Session Session
+@inject NavigationManager Nav
+<PageTitle>CampusFlow · Campus placements in one place</PageTitle>
+<header class="landing-top"><a class="brand" href="/"><img src="favicon.svg" alt="" width="30" height="30" />CampusFlow</a><a class="btn" href="/login">Sign in</a></header>
+<main class="landing">
+    <section class="hero">
+        <div>
+            <h1 tabindex="-1">No eligible student should miss a placement drive.</h1>
+            <p>CampusFlow puts every drive, deadline, test and result in one place. Students see what they qualify for and why. Placement officers see who has not responded yet.</p>
+            <div class="actions"><a class="btn btn-primary btn-lg" href="/login">Sign in to your portal</a></div>
+            <p class="muted">Accounts are created by your placement office. Use the activation link they send you.</p>
+        </div>
+        <div class="hero-card" role="img" aria-label="Example: a drive with four selection stages and an eligibility checklist where every rule is met">
+            <div class="hero-card-head"><span class="logo-tile">NS</span><div><strong>Software Engineer</strong><small>Northwind Systems · example drive</small></div></div>
+            <StageTrack Compact Stages="Sample" Registration="SampleRegistration" />
+            <ul class="checks">
+                <li class="ok"><Icon Name="check" /><span>CGPA</span><b>8.7</b><small>needs 7 or above</small></li>
+                <li class="ok"><Icon Name="check" /><span>Department</span><b>CSE</b><small>CSE, IT, ECE</small></li>
+                <li class="ok"><Icon Name="check" /><span>Active backlogs</span><b>0</b><small>needs none</small></li>
+            </ul>
+        </div>
+    </section>
+    <section class="two-up">
+        <div>
+            <h2>For students</h2>
+            <ul class="plain">
+                <li><Icon Name="briefcase" />Browse drives with your eligibility already checked, rule by rule</li>
+                <li><Icon Name="route" />Follow each application from registration to offer</li>
+                <li><Icon Name="test" />Take timed assessments that save as you go</li>
+                <li><Icon Name="mic" />Practise interviews by voice or text and see what you left out</li>
+            </ul>
+        </div>
+        <div>
+            <h2>For placement officers</h2>
+            <ul class="plain">
+                <li><Icon Name="shield" />See every eligible student who has not responded, and remind them in one click</li>
+                <li><Icon Name="upload" />Import students and round results from Excel or CSV, checked before saving</li>
+                <li><Icon Name="send" />Message the right group by app, email and browser alert</li>
+                <li><Icon Name="chart" />Track placements by department and year</li>
+            </ul>
+        </div>
+    </section>
+</main>
+@code {
+    private static readonly List<StageDto> Sample = [new(1, 1, "Online test", null, null), new(2, 2, "Technical", null, null), new(3, 3, "HR", null, null)];
+    private static readonly MyRegistrationDto SampleRegistration = new(1, RegistrationStatus.InProgress, 2, StageOutcome.Shortlisted, DateTime.UtcNow, []);
+    protected override void OnInitialized() { if (Session.User is { } u) Nav.NavigateTo(Session.HomeFor(u.Role), replace: true); }
+}

@@ -1,0 +1,36 @@
+using CampusFlow.Api.Core;
+using CampusFlow.Api.Services;
+using CampusFlow.Shared;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CampusFlow.Api.Controllers;
+
+[ApiController, Route("api/v1/admin"), Authorize(Policies.Staff)]
+public class AdminController(AdminService admin, DashboardService dashboards, BroadcastService broadcasts, NotificationService notifications) : ControllerBase
+{
+    [HttpGet("analytics")] public Task<AnalyticsDto> Analytics([FromQuery] int? year) => dashboards.AnalyticsAsync(year);
+
+    [HttpGet("students")]
+    public Task<PagedResult<StudentAccountDto>> Students([FromQuery] string? search, [FromQuery] string? department, [FromQuery] int? year, [FromQuery] int page = 1) =>
+        admin.StudentsAsync(search, department, year, page);
+    [HttpPost("students")] public Task<AccountLinkDto> CreateStudent(StudentForm form) => admin.CreateStudentAsync(form);
+    [HttpPut("students/{id:int}")] public Task UpdateStudent(int id, StudentForm form) => admin.UpdateStudentAsync(id, form);
+    [HttpPost("students/import"), RequestSizeLimit(TabularFile.MaxBytes + 100_000)]
+    public Task<ImportResultDto> ImportStudents(IFormFile? file, [FromQuery] bool commit) => admin.ImportStudentsAsync(file, commit);
+    [HttpGet("students/import/template")]
+    public IActionResult StudentTemplate() => File(AdminService.StudentTemplate(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "students-template.xlsx");
+
+    [HttpGet("staff"), Authorize(Policies.Admin)] public Task<List<AccountDto>> Staff() => admin.StaffAsync();
+    [HttpPost("staff"), Authorize(Policies.Admin)] public Task<AccountLinkDto> CreateStaff(OfficerForm form) => admin.CreateStaffAsync(form);
+
+    [HttpPost("accounts/{id:int}/activate")] public Task Activate(int id) => admin.SetActiveAsync(id, true, User.Id(), User.IsAdmin());
+    [HttpPost("accounts/{id:int}/deactivate")] public Task Deactivate(int id) => admin.SetActiveAsync(id, false, User.Id(), User.IsAdmin());
+    [HttpPost("accounts/{id:int}/link")] public Task<AccountLinkDto> Link(int id) => admin.NewLinkAsync(id, User.IsAdmin());
+
+    [HttpGet("broadcasts")] public Task<List<BroadcastDto>> Broadcasts() => broadcasts.HistoryAsync();
+    [HttpPost("broadcasts")] public async Task<CountDto> Send(BroadcastForm form) => new(await broadcasts.SendAsync(form, User.Id()));
+    /// <summary>Counts recipients without requiring a finished message.</summary>
+    [HttpPost("broadcasts/count")] public async Task<CountDto> Count(AudienceRequest req) => new(await broadcasts.CountAsync(req.ToForm()));
+    [HttpGet("delivery")] public Task<DeliveryStatusDto> Delivery() => notifications.DeliveryStatusAsync();
+}

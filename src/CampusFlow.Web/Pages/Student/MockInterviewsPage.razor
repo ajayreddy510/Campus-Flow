@@ -1,0 +1,32 @@
+@page "/interviews"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Mock interviews · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Mock interviews</h1><p>Answer by voice or typing. Feedback shows which key points you covered, plus a model answer to compare with.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="filters"><label class="select-inline">Questions per session <select @bind="_count"><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label></div>
+    <div class="tracks">
+        @foreach (var t in _tracks)
+        {
+            var best = _history.Where(h => h.TrackName == t.Name && h.CompletedAt != null).Max(h => h.OverallScore);
+            <section class="card"><h2>@t.Name</h2><p>@t.Description</p><p class="muted">@(best == null ? $"{t.QuestionCount} questions in this set" : $"Your best score: {Fmt.Num(best.Value)} of 10")</p><button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => Start(t.Id)">Start practice</button></section>
+        }
+    </div>
+    <h2>Past sessions</h2>
+    @if (_history.Count == 0) { <Empty Icon="mic" Title="No sessions yet" Text="Pick a set above to start your first one." /> }
+    else
+    {
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>Set</th><th>Date</th><th>Answered</th><th>Score</th><th><span class="sr-only">Open</span></th></tr></thead>
+            <tbody>@foreach (var h in _history) { <tr><td>@h.TrackName</td><td>@Fmt.When(h.StartedAt)</td><td>@h.Answered of @h.Total</td><td>@(h.OverallScore == null ? "In progress" : $"{Fmt.Num(h.OverallScore.Value)} / 10")</td><td><a href="/interviews/@h.Id">@(h.CompletedAt == null ? "Continue" : "Review")</a></td></tr> }</tbody>
+        </table></div>
+    }
+</AsyncView>
+@code {
+    private List<InterviewTrackDto> _tracks = [];
+    private List<InterviewHistoryDto> _history = [];
+    private int _count = 5;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => { _tracks = await Api.Get<List<InterviewTrackDto>>("interviews/tracks"); _history = await Api.Get<List<InterviewHistoryDto>>("interviews"); });
+    private Task Start(string track) => Run(async () => Nav.NavigateTo($"/interviews/{(await Api.Post<InterviewSessionDto>("interviews", new StartInterviewRequest { TrackId = track, QuestionCount = _count })).Id}"));
+}

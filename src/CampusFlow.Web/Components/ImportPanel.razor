@@ -1,0 +1,73 @@
+@inherits PageBase
+@* Choose a file, check it row by row, then import. Used for students and for drive results. *@
+<div class="stack">
+    <p class="muted">@Help</p>
+    <div class="actions">
+        <button type="button" class="btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download(TemplatePath, "template.xlsx")))"><Icon Name="download" />Download template</button>
+        <label class="btn file-btn"><Icon Name="upload" />@(_name ?? "Choose .csv or .xlsx")<InputFile OnChange="Pick" accept=".csv,.xlsx" /></label>
+    </div>
+    @if (Options != null) { @Options }
+    @if (Busy) { <p role="status">Working on your file…</p> }
+    @if (_result != null)
+    {
+        <div class="summary-line">
+            <span><strong>@_result.Total</strong> rows</span><span><strong>@_result.Created</strong> new</span><span><strong>@_result.Updated</strong> updated</span><span><strong>@_result.Unchanged</strong> unchanged</span>
+            <span class="@(_result.Failed > 0 ? "text-bad" : "")"><strong>@_result.Failed</strong> with problems</span>
+        </div>
+        <div class="table-wrap import-rows">
+            <table class="table">
+                <thead><tr><th>Row</th><th>Student</th><th>Result</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _result.Rows.OrderBy(r => r.Ok).Take(200))
+                    {
+                        <tr><td>@r.Row</td><td>@r.Name <small class="muted">@r.Key</small></td><td class="@(r.Ok ? "" : "text-bad")">@(r.Error ?? r.Summary)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (_result.Rows.Count > 200) { <p class="muted">Showing the first 200 rows, problems first.</p> }
+        @if (!_result.Committed)
+        {
+            <div class="actions end">
+                <button type="button" class="btn btn-primary" disabled="@(Busy || _result.Created + _result.Updated == 0)" @onclick="Commit">Import @Fmt.Plural(_result.Created + _result.Updated, "row")@(_result.Failed > 0 ? " and skip problems" : "")</button>
+            </div>
+        }
+        else { <p class="note good"><Icon Name="check" />Import finished.</p> }
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    [Parameter, EditorRequired] public string TemplatePath { get; set; } = "";
+    [Parameter] public string Help { get; set; } = "";
+    [Parameter] public string Query { get; set; } = "";
+    [Parameter] public RenderFragment? Options { get; set; }
+    [Parameter] public EventCallback OnImported { get; set; }
+
+    private string? _name;
+    private byte[]? _bytes;
+    private ImportResultDto? _result;
+    private string _checkedQuery = "";
+
+    // An option that changes the outcome needs a new check before importing.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_bytes != null && _result is { Committed: false } && _checkedQuery != Query) await Check();
+    }
+
+    private async Task Pick(InputFileChangeEventArgs e)
+    {
+        _result = null;
+        if (e.File.Size > 5 * 1024 * 1024) { Toasts.Error("The file is larger than 5 MB."); return; }
+        using var ms = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(5 * 1024 * 1024)) await stream.CopyToAsync(ms);
+        (_name, _bytes) = (e.File.Name, ms.ToArray());
+        await Check();
+    }
+
+    private Task Check() { _checkedQuery = Query; return Run(async () => _result = await Api.Upload<ImportResultDto>($"{Path}?commit=false{Query}", _name!, _bytes!)); }
+
+    private async Task Commit()
+    {
+        if (await Run(async () => _result = await Api.Upload<ImportResultDto>($"{Path}?commit=true{Query}", _name!, _bytes!), "Import finished")) await OnImported.InvokeAsync();
+    }
+}

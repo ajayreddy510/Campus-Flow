@@ -1,0 +1,75 @@
+@inherits PageBase
+<Modal Title="New broadcast" Wide OnClose="OnClose">
+    <EditForm Model="_f" OnValidSubmit="Send" class="stack">
+        <DataAnnotationsValidator />
+        <div class="field"><label for="aud">Send to</label>
+            <select id="aud" value="@_f.Audience" @onchange="ChangeAudience">
+                <option value="@BroadcastAudience.AllStudents">All students</option><option value="@BroadcastAudience.FilteredStudents">Students by department or year</option>
+                <option value="@BroadcastAudience.DriveRegistrants">Candidates of a drive</option><option value="@BroadcastAudience.DriveNoResponse">Eligible students who have not responded</option>
+            </select></div>
+        @if (_f.Audience == BroadcastAudience.FilteredStudents)
+        {
+            <div class="field"><span class="label">Departments</span><Chips T="string" Label="Departments" Options="Catalog.Departments" Selected="_f.Departments" OnChange="Count" /></div>
+            <div class="field"><span class="label">Graduation years</span><Chips T="int" Label="Graduation years" Options="Enumerable.Range(DateTime.Now.Year, 5)" Selected="_f.GraduationYears" OnChange="Count" /></div>
+        }
+        @if (_f.Audience is BroadcastAudience.DriveRegistrants or BroadcastAudience.DriveNoResponse)
+        {
+            <div class="form-grid">
+                <div class="field"><label for="drv">Drive</label><select id="drv" value="@_f.DriveId" @onchange="ChangeDrive"><option value="">Choose a drive</option>@foreach (var d in _drives) { <option value="@d.Id">@d.CompanyName – @d.RoleTitle</option> }</select></div>
+                @if (_f.Audience == BroadcastAudience.DriveRegistrants) { <div class="field"><label for="st">Status</label><select id="st" value="@_f.RegistrationStatus" @onchange="ChangeStatus"><option value="">All active candidates</option>@foreach (var s in Enum.GetValues<RegistrationStatus>()) { <option value="@s">@Fmt.Name(s)</option> }</select></div> }
+            </div>
+        }
+        <p class="note" role="status"><Icon Name="users" />@(_count == null ? "Choose a drive to see who will receive this." : $"{Fmt.Plural(_count.Value, "student")} will receive this.")</p>
+        <div class="field"><label for="sub">Subject</label><InputText id="sub" maxlength="150" @bind-Value="_f.Subject" /><ValidationMessage For="() => _f.Subject" /></div>
+        <div class="field"><label for="msg">Message</label><InputTextArea id="msg" rows="5" @bind-Value="_f.Message" /><ValidationMessage For="() => _f.Message" /></div>
+        <div class="actions">
+            <span class="muted">Always shown in the app.</span>
+            <label class="check"><InputCheckbox @bind-Value="_f.SendEmail" disabled="@(_delivery is { EmailConfigured: false })" />Email@(_delivery is { EmailConfigured: false } ? " (not set up)" : "")</label>
+            <label class="check"><InputCheckbox @bind-Value="_f.SendPush" />Browser alert</label>
+        </div>
+        <div class="actions end"><button type="button" class="btn" @onclick="OnClose">Discard</button><button class="btn btn-primary" disabled="@(Busy || _count is null or 0)">Send to @Fmt.Plural(_count ?? 0, "student")</button></div>
+    </EditForm>
+</Modal>
+@code {
+    [Parameter] public int? DriveId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSent { get; set; }
+    private readonly BroadcastForm _f = new();
+    private List<DriveSummaryDto> _drives = [];
+    private DeliveryStatusDto? _delivery;
+    private int? _count;
+    private int _request;
+
+    protected override Task OnInitializedAsync() => Load(async () =>
+    {
+        if (DriveId != null) (_f.Audience, _f.DriveId) = (BroadcastAudience.DriveRegistrants, DriveId);
+        _drives = (await Api.Get<List<DriveSummaryDto>>("drives")).Where(d => d.Status != DriveStatus.Draft || d.Id == DriveId).ToList();
+        _delivery = await Api.Get<DeliveryStatusDto>("admin/delivery");
+        if (!_delivery.EmailConfigured) _f.SendEmail = false;
+        await Count();
+    });
+
+    private Task ChangeAudience(ChangeEventArgs e) { _f.Audience = Enum.Parse<BroadcastAudience>(e.Value!.ToString()!); return Count(); }
+    private Task ChangeDrive(ChangeEventArgs e) { _f.DriveId = int.TryParse(e.Value?.ToString(), out var id) ? id : null; return Count(); }
+    private Task ChangeStatus(ChangeEventArgs e) { _f.RegistrationStatus = Enum.TryParse<RegistrationStatus>(e.Value?.ToString(), out var s) ? s : null; return Count(); }
+
+    private async Task Count()
+    {
+        var mine = ++_request;
+        _count = null;
+        if (_f.Audience is BroadcastAudience.DriveRegistrants or BroadcastAudience.DriveNoResponse && _f.DriveId == null) return;
+        try
+        {
+            var n = (await Api.Post<CountDto>("admin/broadcasts/count", AudienceRequest.From(_f))).Count;
+            if (mine == _request) _count = n;
+        }
+        catch (ApiError ex) { Toasts.Error(ex.Message); }
+    }
+
+    private async Task Send()
+    {
+        if (!await Run(async () => Toasts.Success($"Sent to {Fmt.Plural((await Api.Post<CountDto>("admin/broadcasts", _f)).Count, "student")}."))) return;
+        await OnSent.InvokeAsync();
+        await OnClose.InvokeAsync();
+    }
+}

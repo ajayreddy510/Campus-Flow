@@ -1,0 +1,15 @@
+@typeparam T
+<div class="chips" role="group" aria-label="@Label">
+    @foreach (var o in Options)
+    {
+        var on = Selected.Contains(o);
+        <button type="button" class="chip @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Toggle(o)">@o</button>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IEnumerable<T> Options { get; set; } = [];
+    [Parameter, EditorRequired] public List<T> Selected { get; set; } = [];
+    [Parameter] public EventCallback OnChange { get; set; }
+    private Task Toggle(T o) { if (!Selected.Remove(o)) Selected.Add(o); return OnChange.InvokeAsync(); }
+}

@@ -1,0 +1,25 @@
+@page "/manage/assessments/{Id:int}/report"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Assessment results · CampusFlow</PageTitle>
+<a class="back" href="/manage/assessments">← Assessments</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head"><div class="grow"><h1 tabindex="-1">@_r!.Title</h1><p>Results</p></div><button type="button" class="btn" disabled="@(Busy || _r.Attempts == 0)" @onclick="@(() => Run(() => Api.Download($"assessments/{Id}/report/export", "results.xlsx")))"><Icon Name="download" />Export</button></div>
+    <div class="stats"><div class="stat"><b>@_r.Submitted</b><span>submitted of @_r.Attempts started</span></div><div class="stat"><b>@Fmt.Num(Math.Round(_r.AveragePercent, 1))%</b><span>average score</span></div><div class="stat"><b>@Fmt.Num(Math.Round(_r.PassRate))%</b><span>pass rate</span></div></div>
+    @if (_r.Submitted > 0)
+    {
+        <section class="card"><h2>Correct answers by question</h2><Bars Caption="Share of submitted attempts answering each question correctly" Max="100" Items="@_r.Questions.Select(q => new Bars.Item($"{q.Number}. {q.Text}", 100.0 * q.Correct / _r.Submitted, $"{q.Correct} of {_r.Submitted}"))" /></section>
+    }
+    @if (_r.Rows.Count == 0) { <Empty Icon="test" Title="No attempts yet" /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Score</th><th>Result</th><th>Left the page</th><th>Submitted</th></tr></thead>
+            <tbody>@foreach (var x in _r.Rows) { <tr><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td class="nowrap">@Fmt.Num(x.Score) / @Fmt.Num(x.MaxScore)</td><td>@if (x.SubmittedAt == null) { <Pill Tone="warn">In progress</Pill> } else { <Pill Tone="@(x.Passed ? "good" : "bad")">@(x.Passed ? "Pass" : "Fail")</Pill> }</td><td>@(x.FocusLosses == 0 ? "Never" : Fmt.Plural(x.FocusLosses, "time"))</td><td class="nowrap">@(x.SubmittedAt == null ? "–" : Fmt.When(x.SubmittedAt))</td></tr> }</tbody></table></div>
+    }
+</AsyncView>
+@code {
+    [Parameter] public int Id { get; set; }
+    private AssessmentReportDto? _r;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _r = await Api.Get<AssessmentReportDto>($"assessments/{Id}/report"));
+}

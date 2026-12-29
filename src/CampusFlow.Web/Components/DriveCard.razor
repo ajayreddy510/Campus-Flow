@@ -1,0 +1,20 @@
+<a class="card drive-card" href="@($"/drives/{Drive.Id}")">
+    <span class="logo-tile" aria-hidden="true">@Initials(Drive.CompanyName)</span>
+    <div class="drive-main">
+        <h3>@Drive.RoleTitle</h3>
+        <p>@Drive.CompanyName@(Drive.Location == null ? "" : $" · {Drive.Location}")</p>
+        <p class="drive-facts"><b>@Fmt.Pay(Drive.PackageLpa, Drive.StipendMonthly)</b><span>@Fmt.Name(Drive.JobType)</span></p>
+    </div>
+    <div class="drive-side">
+        @if (Drive.Status == DriveStatus.Cancelled) { <Pill Tone="bad">Cancelled</Pill> }
+        else if (Drive.MyStatus is { } s && s != RegistrationStatus.Withdrawn) { <Pill Tone="@Fmt.Tone(s)">@Fmt.Name(s)</Pill> }
+        else if (Drive.Eligible == false) { <Pill>Not eligible</Pill> }
+        else if (Drive.Declined) { <Pill>Not interested</Pill> }
+        else if (Drive.AcceptingRegistrations) { <Pill Tone="call">Respond now</Pill> }
+        <Deadline At="Drive.RegistrationDeadline" Accepting="Drive.AcceptingRegistrations" />
+    </div>
+</a>
+@code {
+    [Parameter, EditorRequired] public DriveSummaryDto Drive { get; set; } = null!;
+    public static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+}

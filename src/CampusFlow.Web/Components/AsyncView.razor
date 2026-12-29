@@ -1,0 +1,18 @@
+@if (Error != null)
+{
+    <div class="empty" role="alert"><Icon Name="alert" Size="28" /><p>@Error</p><button type="button" class="btn" @onclick="OnRetry">Try again</button></div>
+}
+else if (Loading)
+{
+    <div class="skeletons" role="status" aria-label="Loading"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+}
+else
+{
+    @ChildContent
+}
+@code {
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

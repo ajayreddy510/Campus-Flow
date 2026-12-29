@@ -1,0 +1,94 @@
+@page "/drives/{Id:int}"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>@(_d == null ? "Drive" : $"{_d.Drive.CompanyName} – {_d.Drive.RoleTitle}") · CampusFlow</PageTitle>
+<a class="back" href="/drives">← Placement drives</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @{ var f = _d!.Drive; var mine = Mine; }
+    <div class="page-head">
+        <span class="logo-tile lg" aria-hidden="true">@DriveCard.Initials(f.CompanyName)</span>
+        <div class="grow">
+            <h1 tabindex="-1">@f.RoleTitle</h1>
+            <p>@f.CompanyName@if (f.CompanyWebsite != null) { <text> · </text><a href="@f.CompanyWebsite" target="_blank" rel="noopener noreferrer">Website</a> }</p>
+        </div>
+        @if (_d.Status is DriveStatus.Cancelled or DriveStatus.Completed) { <Pill Tone="@Fmt.Tone(_d.Status)">@_d.Status</Pill> }
+        else { <Deadline At="f.RegistrationDeadline!.Value" Accepting="_d.AcceptingRegistrations" /> }
+    </div>
+    <div class="columns drive-cols">
+        <div class="stack">
+            <dl class="facts">
+                <div><dt>Package</dt><dd>@Fmt.Pay(f.PackageLpa, f.StipendMonthly)</dd></div>
+                <div><dt>Type</dt><dd>@Fmt.Name(f.JobType)</dd></div>
+                <div><dt>Location</dt><dd>@(f.Location ?? "Not specified")</dd></div>
+                <div><dt>Register by</dt><dd>@Fmt.When(f.RegistrationDeadline)</dd></div>
+                <div><dt>Drive date</dt><dd>@Fmt.When(f.DriveDate)</dd></div>
+            </dl>
+            <section class="card"><h2>About the role</h2><p class="prose">@f.Description</p></section>
+            <section class="card">
+                <h2>Selection process</h2>
+                <StageTrack Stages="_d.Stages" Registration="mine" />
+                @if (_d.Stages.FirstOrDefault(s => s.Id == mine?.CurrentStageId)?.Instructions is { Length: > 0 } info && mine!.CurrentOutcome == StageOutcome.Shortlisted) { <p class="note"><Icon Name="alert" /><span><strong>Instructions:</strong> @info</span></p> }
+            </section>
+            @if (mine?.History.Count > 0)
+            {
+                <section class="card">
+                    <h2>Your updates</h2>
+                    <ul class="history">
+                        @foreach (var h in Enumerable.Reverse(mine.History)) { <li><Pill Tone="@Fmt.Tone(h.Outcome)">@h.Outcome</Pill><div><strong>@h.StageName</strong>@if (h.Note != null) { <p>@h.Note</p> }<small class="muted">@Fmt.When(h.At)</small></div></li> }
+                    </ul>
+                </section>
+            }
+        </div>
+        <aside class="stack">
+            <section class="card action-card">
+                @if (mine != null)
+                {
+                    <h2>@(mine.Status == RegistrationStatus.Selected ? "You are selected" : mine.Status == RegistrationStatus.Rejected ? "Not selected this time" : "You are registered")</h2>
+                    <p class="muted">Registered on @Fmt.Day(mine.RegisteredAt)</p>
+                    @if (mine.Status == RegistrationStatus.Registered && _d.AcceptingRegistrations) { <button type="button" class="btn" @onclick="@(() => _dialog = "withdraw")">Withdraw registration</button> }
+                }
+                else if (_d.AcceptingRegistrations && _d.Eligibility!.Eligible)
+                {
+                    <h2>You are eligible</h2>
+                    <p class="muted">@(_d.Declined ? "You marked this as not interested. You can still register until the deadline." : "Register, or tell us you are not interested so we stop reminding you.")</p>
+                    <button type="button" class="btn btn-primary btn-block" disabled="@Busy" @onclick="Register">Register for this drive</button>
+                    @if (!_d.Declined) { <button type="button" class="btn btn-block" disabled="@Busy" @onclick="@(() => _dialog = "decline")">Not interested</button> }
+                }
+                else if (_d.AcceptingRegistrations) { <h2>You are not eligible</h2><p class="muted">The rules you do not meet are marked below. If your record is wrong, contact the placement office.</p> }
+                else { <h2>Registration has closed</h2><p class="muted">This drive is no longer accepting registrations.</p> }
+            </section>
+            <section class="card">
+                <h2>Eligibility check</h2>
+                <ul class="checks">
+                    @foreach (var c in _d.Eligibility!.Checks)
+                    {
+                        <li class="@(c.Passed ? "ok" : "no")"><Icon Name="@(c.Passed ? "check" : "x")" /><span>@c.Label</span><b>@c.Actual</b><small>@(c.Required == "Any" ? "any" : "needs " + (c.Required is "None" or "No existing offer" ? c.Required.ToLowerInvariant() : c.Required))</small><span class="sr-only">@(c.Passed ? "Met" : "Not met")</span></li>
+                    }
+                </ul>
+            </section>
+        </aside>
+    </div>
+</AsyncView>
+@if (_dialog == "withdraw")
+{
+    <Confirm Title="Withdraw from this drive?" Message="You can register again until the deadline." Action="Withdraw" Danger Busy="Busy" OnConfirm="Withdraw" OnCancel="@(() => _dialog = null)" />
+}
+@if (_dialog == "decline")
+{
+    <Confirm Title="Not interested in this drive?" Message="You will not get more reminders about it. You can change your mind before the deadline." Action="Mark not interested" Busy="Busy" OnConfirm="Decline" OnCancel="@(() => _dialog = null)">
+        <div class="field"><label for="reason">Reason (optional)</label><input id="reason" maxlength="300" @bind="_reason" /><small class="muted">The placement office can see this.</small></div>
+    </Confirm>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private DriveDetailDto? _d;
+    private string? _dialog, _reason;
+    private MyRegistrationDto? Mine => _d?.MyRegistration is { Status: not RegistrationStatus.Withdrawn } r ? r : null;
+
+    protected override Task OnParametersSetAsync() => _d?.Id == Id ? Task.CompletedTask : Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _d = await Api.Get<DriveDetailDto>($"drives/{Id}");
+    private Task Register() => Run(async () => { await Api.Post($"drives/{Id}/register"); await Refresh(); }, "You are registered.");
+    private Task Withdraw() => Run(async () => { await Api.Post($"drives/{Id}/withdraw"); _dialog = null; await Refresh(); }, "Registration withdrawn.");
+    private Task Decline() => Run(async () => { await Api.Post($"drives/{Id}/decline", new DeclineRequest { Reason = _reason }); _dialog = null; await Refresh(); }, "Marked as not interested.");
+}

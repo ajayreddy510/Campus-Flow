@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ApiClient Api
+@if (Api.IsSlow) { <SlowNotice /> }
+@Body
+@code {
+    protected override void OnInitialized() => Api.SlowChanged += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Api.SlowChanged -= Refresh;
+}

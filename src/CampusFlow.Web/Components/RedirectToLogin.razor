@@ -1,0 +1,10 @@
+@inject NavigationManager Nav
+@inject Session Session
+@code {
+    protected override void OnInitialized()
+    {
+        // Signed in but on the wrong side of the app: go to your own home instead of the sign-in page.
+        if (Session.User is { } user) Nav.NavigateTo(Session.HomeFor(user.Role), replace: true);
+        else Nav.NavigateTo("/login?next=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri)), replace: true);
+    }
+}

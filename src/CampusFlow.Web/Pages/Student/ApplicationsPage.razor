@@ -1,0 +1,24 @@
+@page "/applications"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>My applications · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">My applications</h1><p>Every drive you registered for and where you stand.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_items.Count == 0) { <Empty Icon="route" Title="No applications yet" Text="Find a drive you qualify for and register."><a class="btn btn-primary" href="/drives">Browse drives</a></Empty> }
+    <div class="stack">
+        @foreach (var a in _items)
+        {
+            <a class="card app-row" href="/drives/@a.DriveId">
+                <div class="app-row-head"><strong>@a.CompanyName</strong><span class="muted">@a.RoleTitle · @Fmt.Pay(a.PackageLpa, null)</span>
+                    @if (a.DriveStatus == DriveStatus.Cancelled) { <Pill Tone="bad">Drive cancelled</Pill> } else { <Pill Tone="@Fmt.Tone(a.Registration.Status)">@Fmt.Name(a.Registration.Status)</Pill> }</div>
+                <StageTrack Compact Stages="a.Stages" Registration="a.Registration" />
+                @if (a.Registration.History.LastOrDefault() is { } last) { <small class="muted">Latest: @last.StageName, @last.Outcome.ToString().ToLower() · @Fmt.Ago(last.At)</small> }
+            </a>
+        }
+    </div>
+</AsyncView>
+@code {
+    private List<MyApplicationDto> _items = [];
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _items = await Api.Get<List<MyApplicationDto>>("drives/applications"));
+}

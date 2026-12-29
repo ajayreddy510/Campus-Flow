@@ -1,0 +1,16 @@
+@inherits PageBase
+<div class="actions">
+    @if (OnEdit.HasDelegate) { <button type="button" class="btn btn-sm" @onclick="OnEdit">Edit</button> }
+    @if (Account.IsActive) { <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="NewLink">@(Account.IsActivated ? "Reset link" : "Activation link")</button> }
+    <button type="button" class="btn btn-sm btn-quiet" disabled="@Busy" @onclick="@(() => { if (Account.IsActive) _ask = true; else return Toggle(); return Task.CompletedTask; })">@(Account.IsActive ? "Deactivate" : "Reactivate")</button>
+</div>
+@if (_ask) { <Confirm Title="@($"Deactivate {Account.FullName}?")" Message="They will be signed out and cannot sign in until you reactivate the account. Their records are kept." Action="Deactivate" Danger Busy="Busy" OnConfirm="Toggle" OnCancel="() => _ask = false" /> }
+@code {
+    [Parameter, EditorRequired] public AccountDto Account { get; set; } = null!;
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback<AccountLinkDto> OnLink { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private bool _ask;
+    private Task NewLink() => Run(async () => await OnLink.InvokeAsync(await Api.Post<AccountLinkDto>($"admin/accounts/{Account.Id}/link")));
+    private Task Toggle() => Run(async () => { await Api.Post($"admin/accounts/{Account.Id}/{(Account.IsActive ? "deactivate" : "activate")}"); _ask = false; await OnChanged.InvokeAsync(); }, Account.IsActive ? "Account deactivated." : "Account reactivated.");
+}

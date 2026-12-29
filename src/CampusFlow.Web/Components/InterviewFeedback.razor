@@ -1,0 +1,9 @@
+<div class="section-head"><h2>@Answer.Number. @Answer.Question</h2><span class="nowrap"><b class="big">@Fmt.Num(Answer.Score ?? 0)</b> / 10</span></div>
+<p class="prose answer">@(string.IsNullOrWhiteSpace(Answer.Answer) ? "Skipped" : Answer.Answer)</p>
+<div class="points">
+    @foreach (var c in Answer.Covered) { <span class="pill good"><Icon Name="check" Size="13" />@c</span> }
+    @foreach (var m in Answer.Missed) { <span class="pill muted"><Icon Name="plus" Size="13" />Missing: @m</span> }
+</div>
+@if (Answer.Tips.Count > 0) { <ul class="bullets">@foreach (var t in Answer.Tips) { <li>@t</li> }</ul> }
+@if (Answer.ModelAnswer != null) { <details><summary>Compare with a model answer</summary><p>@Answer.ModelAnswer</p></details> }
+@code { [Parameter, EditorRequired] public InterviewAnswerDto Answer { get; set; } = null!; }

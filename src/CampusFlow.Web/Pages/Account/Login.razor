@@ -1,0 +1,43 @@
+@page "/login"
+@layout PublicLayout
+@inherits PageBase
+@inject Session Session
+<PageTitle>Sign in · CampusFlow</PageTitle>
+<main class="auth">
+    <div class="auth-card">
+        <a class="brand" href="/"><img src="favicon.svg" alt="" width="30" height="30" />CampusFlow</a>
+        <h1 tabindex="-1">Sign in</h1>
+        <EditForm Model="_form" OnValidSubmit="Submit">
+            <DataAnnotationsValidator />
+            <div class="field"><label for="email">College email</label><InputText id="email" type="email" autocomplete="username" @bind-Value="_form.Email" /><ValidationMessage For="() => _form.Email" /></div>
+            <div class="field"><label for="password">Password</label><InputText id="password" type="password" autocomplete="current-password" @bind-Value="_form.Password" /><ValidationMessage For="() => _form.Password" /></div>
+            @if (_error != null) { <p class="note bad" role="alert">@_error</p> }
+            <button class="btn btn-primary btn-block" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
+        </EditForm>
+        <p><a href="/forgot-password">Forgot your password?</a></p>
+        <p class="muted">New here? Your placement office creates your account and sends an activation link.</p>
+    </div>
+</main>
+@code {
+    [SupplyParameterFromQuery] public string? Next { get; set; }
+    private readonly LoginRequest _form = new();
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized() { if (Session.User is { } u) Nav.NavigateTo(Session.HomeFor(u.Role), replace: true); }
+
+    private async Task Submit()
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            var auth = await Api.Post<AuthResponse>("auth/login", _form);
+            Session.SignIn(auth);
+            // Only follow links inside this app.
+            var safe = Next is { Length: > 1 } && Next[0] == '/' && Next[1] is not ('/' or '\\') && !Next.StartsWith("/login");
+            Nav.NavigateTo(safe ? Next! : Session.HomeFor(auth.User.Role), replace: true);
+        }
+        catch (ApiError ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

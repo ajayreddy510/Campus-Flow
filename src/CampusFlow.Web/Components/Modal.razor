@@ -1,0 +1,15 @@
+@inject IJSRuntime Js
+<dialog class="modal @(Wide ? "modal-wide" : "")" @ref="_el" @oncancel="Close" @oncancel:preventDefault aria-label="@Title">
+    <header><h2>@Title</h2><button type="button" class="icon-btn" aria-label="Close" @onclick="Close"><Icon Name="x" /></button></header>
+    <div class="modal-body">@ChildContent</div>
+</dialog>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    private ElementReference _el;
+
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await Js.InvokeVoidAsync("campusflow.openDialog", _el); }
+    private Task Close() => OnClose.InvokeAsync();
+}

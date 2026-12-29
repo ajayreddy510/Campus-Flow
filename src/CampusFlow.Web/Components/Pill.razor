@@ -1,0 +1,5 @@
+<span class="pill @Tone">@ChildContent</span>
+@code {
+    [Parameter] public string Tone { get; set; } = "muted";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

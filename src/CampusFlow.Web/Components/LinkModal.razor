@@ -1,0 +1,14 @@
+@inject IJSRuntime Js
+<Modal Title="Account link" OnClose="OnClose">
+    <div class="stack">
+        <p>@(Link.EmailQueued ? "This link has been emailed. You can also copy it and share it privately." : "Email is not set up, so copy this link and send it to the person privately.")</p>
+        <div class="copy"><input readonly aria-label="Account link" value="@Link.Link" /><button type="button" class="btn btn-primary" @onclick="Copy"><Icon Name="@(_copied ? "check" : "link")" />@(_copied ? "Copied" : "Copy")</button></div>
+        <p class="muted">Works once, until @Fmt.When(Link.ExpiresAt). Anyone with the link can set the password. Making a new link cancels this one.</p>
+    </div>
+</Modal>
+@code {
+    [Parameter, EditorRequired] public AccountLinkDto Link { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    private bool _copied;
+    private async Task Copy() => _copied = await Js.InvokeAsync<bool>("campusflow.copy", Link.Link);
+}

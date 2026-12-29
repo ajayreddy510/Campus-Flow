@@ -1,0 +1,76 @@
+@page "/manage/drives/new"
+@page "/manage/drives/{Id:int}/edit"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>@(Id == null ? "New drive" : "Edit drive") · CampusFlow</PageTitle>
+<a class="back" href="@(Id == null ? "/manage/drives" : $"/manage/drives/{Id}")">← @(Id == null ? "Drives" : "Drive")</a>
+<div class="page-head"><div><h1 tabindex="-1">@(Id == null ? "New drive" : "Edit drive")</h1>@if (Id == null) { <p>Saved as a draft. Students see it only after you open it.</p> }</div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <EditForm Model="_f" OnValidSubmit="Save" class="stack">
+        <DataAnnotationsValidator />
+        <section class="card form-grid">
+            <h2 class="span">Company and role</h2>
+            <div class="field"><label for="co">Company</label><InputText id="co" @bind-Value="_f.CompanyName" /><ValidationMessage For="() => _f.CompanyName" /></div>
+            <div class="field"><label for="role">Role</label><InputText id="role" @bind-Value="_f.RoleTitle" /><ValidationMessage For="() => _f.RoleTitle" /></div>
+            <div class="field"><label for="site">Company website</label><InputText id="site" type="url" placeholder="https://" @bind-Value="Website" /><ValidationMessage For="() => _f.CompanyWebsite" /></div>
+            <div class="field"><label for="loc">Location</label><InputText id="loc" @bind-Value="_f.Location" /></div>
+            <div class="field"><label for="type">Type</label><InputSelect id="type" @bind-Value="_f.JobType">@foreach (var t in Enum.GetValues<JobType>()) { <option value="@t">@Fmt.Name(t)</option> }</InputSelect></div>
+            <div class="field-pair">
+                <div class="field"><label for="lpa">Package (LPA)</label><InputNumber id="lpa" step="any" @bind-Value="_f.PackageLpa" /><ValidationMessage For="() => _f.PackageLpa" /></div>
+                <div class="field"><label for="stp">Stipend per month (₹)</label><InputNumber id="stp" step="any" @bind-Value="_f.StipendMonthly" /></div>
+            </div>
+            <div class="field span"><label for="desc">Description</label><InputTextArea id="desc" rows="7" @bind-Value="_f.Description" /><ValidationMessage For="() => _f.Description" /></div>
+        </section>
+        <section class="card form-grid">
+            <div class="span"><h2>Eligibility</h2><p class="muted">Students who miss any rule cannot register, and are told which one.</p></div>
+            <div class="field"><label for="cg">Minimum CGPA</label><InputNumber id="cg" step="any" @bind-Value="_f.MinCgpa" /><ValidationMessage For="() => _f.MinCgpa" /></div>
+            <div class="field"><label for="bl">Active backlogs allowed</label><InputNumber id="bl" @bind-Value="_f.MaxActiveBacklogs" /></div>
+            <div class="field"><label for="t10">Minimum 10th %</label><InputNumber id="t10" step="any" @bind-Value="_f.MinTenthPercent" /></div>
+            <div class="field"><label for="t12">Minimum 12th / diploma %</label><InputNumber id="t12" step="any" @bind-Value="_f.MinTwelfthPercent" /></div>
+            <div class="field span"><span class="label">Departments <small class="muted">none selected means all</small></span><Chips T="string" Label="Departments" Options="Catalog.Departments" Selected="_f.Departments" /></div>
+            <div class="field span"><span class="label">Graduation years <small class="muted">none selected means all</small></span><Chips T="int" Label="Graduation years" Options="Years" Selected="_f.GraduationYears" /></div>
+            <label class="check span"><InputCheckbox @bind-Value="_f.AllowPlacedStudents" />Allow students who already hold an offer</label>
+        </section>
+        <section class="card form-grid">
+            <h2 class="span">Dates</h2>
+            <div class="field"><label for="dl">Register by</label><LocalDateTime Id="dl" @bind-Value="_f.RegistrationDeadline" /><ValidationMessage For="() => _f.RegistrationDeadline" /></div>
+            <div class="field"><label for="dd">Drive date</label><LocalDateTime Id="dd" @bind-Value="_f.DriveDate" /></div>
+        </section>
+        <section class="card">
+            <div class="section-head"><div><h2>Selection stages</h2><p class="muted">In order. Shortlisted students receive the date and instructions for their stage.</p></div><button type="button" class="btn" @onclick="() => _f.Stages.Add(new())"><Icon Name="plus" />Add stage</button></div>
+            @for (var n = 0; n < _f.Stages.Count; n++)
+            {
+                var i = n; var s = _f.Stages[i];
+                <div class="stage-row" @key="s">
+                    <span class="stage-num">@(i + 1)</span>
+                    <div class="field"><label for="@($"sn{i}")">Name</label><input id="@($"sn{i}")" maxlength="100" @bind="s.Name" /></div>
+                    <div class="field"><label for="@($"sd{i}")">Scheduled for</label><LocalDateTime Id="@($"sd{i}")" @bind-Value="s.ScheduledAt" /></div>
+                    <div class="field wide"><label for="@($"si{i}")">Instructions</label><input id="@($"si{i}")" maxlength="1000" @bind="s.Instructions" /></div>
+                    <div class="row-tools">
+                        <button type="button" class="icon-btn" aria-label="Move stage up" disabled="@(i == 0)" @onclick="() => Move(i, -1)"><Icon Name="up" /></button>
+                        <button type="button" class="icon-btn" aria-label="Move stage down" disabled="@(i == _f.Stages.Count - 1)" @onclick="() => Move(i, 1)"><Icon Name="down" /></button>
+                        <button type="button" class="icon-btn" aria-label="Remove stage" @onclick="() => _f.Stages.RemoveAt(i)"><Icon Name="trash" /></button>
+                    </div>
+                </div>
+            }
+        </section>
+        <div class="actions end sticky-actions"><ValidationSummary /><button class="btn btn-primary" disabled="@Busy">@(Id == null ? "Save draft" : "Save changes")</button></div>
+    </EditForm>
+</AsyncView>
+@code {
+    [Parameter] public int? Id { get; set; }
+    private DriveForm _f = new() { MinCgpa = 6, Stages = Catalog.DefaultStages.Select(s => new StageForm { Name = s }).ToList() };
+    private IEnumerable<int> Years => Enumerable.Range(DateTime.Now.Year, 5).Union(_f.GraduationYears).Order();
+    private string? Website { get => _f.CompanyWebsite; set => _f.CompanyWebsite = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => { if (Id != null) _f = (await Api.Get<DriveDetailDto>($"drives/{Id}")).Drive; });
+    private void Move(int i, int by) => (_f.Stages[i], _f.Stages[i + by]) = (_f.Stages[i + by], _f.Stages[i]);
+
+    private Task Save() => Run(async () =>
+    {
+        var id = Id ?? await Api.Post<int>("drives", _f);
+        if (Id != null) await Api.Put($"drives/{Id}", _f);
+        Nav.NavigateTo($"/manage/drives/{id}");
+    }, Id == null ? "Draft saved." : "Drive updated.");
+}

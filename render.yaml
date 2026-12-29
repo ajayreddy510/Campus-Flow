@@ -1,0 +1,31 @@
+# Render Blueprint: the API and its PostgreSQL database.
+databases:
+  - name: campusflow-db
+    plan: free
+
+services:
+  - type: web
+    name: campusflow-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: campusflow-db
+          property: connectionString
+      # Your Vercel address, for example https://campus-flow.vercel.app
+      - key: FRONTEND_URL
+        sync: false
+      # First admin account. Render generates the password; read it in the Environment tab.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      # Sample students and drives. Set to "false" before the first deploy for a real college.
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: DEMO_PASSWORD
+        generateValue: true
+      - key: COLLEGE_NAME
+        value: CampusFlow Placement Cell

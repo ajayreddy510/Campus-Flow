@@ -1,0 +1,9 @@
+@* Edits a UTC value in the user's own time zone. *@
+<input type="datetime-local" id="@Id" value="@(Value?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture))" @onchange="Changed" />
+@code {
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    private Task Changed(ChangeEventArgs e) => ValueChanged.InvokeAsync(
+        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var v) ? v.ToUniversalTime() : null);
+}

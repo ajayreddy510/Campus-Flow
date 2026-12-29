@@ -1,0 +1,36 @@
+@page "/manage/assessments"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Assessments · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Assessments</h1></div><a class="btn btn-primary" href="/manage/assessments/new"><Icon Name="plus" />New assessment</a></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_items.Count == 0) { <Empty Icon="test" Title="No assessments yet" Text="Build a test for all students or for one drive's candidates." /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table">
+            <thead><tr><th>Assessment</th><th>Status</th><th>Questions</th><th>Duration</th><th>Attempts</th><th>Actions</th></tr></thead>
+            <tbody>
+                @foreach (var a in _items)
+                {
+                    <tr @key="a.Id"><td><a href="/manage/assessments/@a.Id"><strong>@a.Title</strong></a><br /><span class="muted">@(a.DriveName ?? "All students")</span></td><td><Pill Tone="@Fmt.Tone(a.Status)">@a.Status</Pill></td><td>@a.QuestionCount</td><td class="nowrap">@a.DurationMinutes min</td><td>@a.AttemptCount</td>
+                        <td><div class="actions">
+                            @if (a.Status == AssessmentStatus.Published) { <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="() => SetStatus(a, AssessmentStatus.Closed)">Close</button> }
+                            else { <button type="button" class="btn btn-sm" disabled="@(Busy || a.QuestionCount == 0)" @onclick="() => SetStatus(a, AssessmentStatus.Published)">@(a.Status == AssessmentStatus.Draft ? "Publish" : "Reopen")</button> }
+                            @if (a.AttemptCount > 0) { <a class="btn btn-sm" href="/manage/assessments/@a.Id/report">Results</a> }
+                            else { <button type="button" class="icon-btn" aria-label="@($"Delete {a.Title}")" @onclick="() => _delete = a"><Icon Name="trash" /></button> }
+                        </div></td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</AsyncView>
+@if (_delete != null) { <Confirm Title="Delete this assessment?" Message="@($"\"{_delete.Title}\" and its questions will be removed. This cannot be undone.")" Action="Delete" Danger Busy="Busy" OnConfirm="Delete" OnCancel="() => _delete = null" /> }
+@code {
+    private List<AssessmentSummaryDto> _items = [];
+    private AssessmentSummaryDto? _delete;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _items = await Api.Get<List<AssessmentSummaryDto>>("assessments");
+    private Task SetStatus(AssessmentSummaryDto a, AssessmentStatus s) => Run(async () => { await Api.Post($"assessments/{a.Id}/status", new AssessmentStatusRequest { Status = s }); await Refresh(); }, s == AssessmentStatus.Published ? "Published. Students have been notified." : "Closed to new attempts.");
+    private Task Delete() => Run(async () => { await Api.Delete($"assessments/{_delete!.Id}"); _delete = null; await Refresh(); }, "Assessment deleted.");
+}

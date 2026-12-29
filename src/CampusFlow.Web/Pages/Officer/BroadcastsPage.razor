@@ -1,0 +1,23 @@
+@page "/manage/broadcasts"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Broadcasts · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Broadcasts</h1><p>Messages you send by hand. Drive, stage and test updates go out on their own.</p></div><button type="button" class="btn btn-primary" @onclick="() => _open = true"><Icon Name="send" />New broadcast</button></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (!_status!.EmailConfigured) { <p class="note"><Icon Name="alert" /><span>Email is not set up, so messages reach students in the app and as browser alerts only. The README lists the settings to add.</span></p> }
+    else if (_status.Failed > 0) { <p class="note bad"><Icon Name="alert" /><span>@Fmt.Plural(_status.Failed, "message") could not be delivered. @_status.RecentErrors.FirstOrDefault()</span></p> }
+    else { <p class="muted">Email and alerts: @_status.Sent sent, @_status.Pending waiting.</p> }
+    @if (_items.Count == 0) { <Empty Icon="send" Title="No broadcasts yet" Text="Send venue changes, reminders or test instructions to exactly the right students." /> }
+    <div class="stack">
+        @foreach (var b in _items) { <section class="card"><div class="section-head"><h2>@b.Subject</h2><small class="muted nowrap">@Fmt.When(b.SentAt)</small></div><p class="prose">@b.Message</p><p class="muted">@b.AudienceLabel · @Fmt.Plural(b.Recipients, "student") · In app@(b.Email ? ", email" : "")@(b.Push ? ", browser alert" : "") · @b.SentBy</p></section> }
+    </div>
+</AsyncView>
+@if (_open) { <ManualBroadcastModal OnClose="() => _open = false" OnSent="Refresh" /> }
+@code {
+    private List<BroadcastDto> _items = [];
+    private DeliveryStatusDto? _status;
+    private bool _open;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() { _status = await Api.Get<DeliveryStatusDto>("admin/delivery"); _items = await Api.Get<List<BroadcastDto>>("admin/broadcasts"); }
+}

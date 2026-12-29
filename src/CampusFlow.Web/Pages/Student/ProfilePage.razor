@@ -1,0 +1,43 @@
+@page "/profile"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Profile · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Profile</h1><p>Recruiters receive your resume link with your registration.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="stack">
+        <section class="card">
+            <h2>Academic record</h2><p class="muted">Eligibility is checked against this record. Ask the placement office to correct any mistake.</p>
+            @{ var a = _p!.Academic; }
+            <dl class="facts plain-facts">
+                <div><dt>Name</dt><dd>@a.FullName</dd></div><div><dt>Email</dt><dd>@a.Email</dd></div><div><dt>Roll number</dt><dd>@a.RollNumber</dd></div>
+                <div><dt>Course</dt><dd>@a.Program, @a.Department</dd></div><div><dt>Graduation</dt><dd>@a.GraduationYear</dd></div><div><dt>CGPA</dt><dd>@Fmt.Num(a.Cgpa)</dd></div>
+                <div><dt>10th</dt><dd>@Fmt.Num(a.TenthPercent)%</dd></div><div><dt>12th / diploma</dt><dd>@Fmt.Num(a.TwelfthPercent)%</dd></div><div><dt>Active backlogs</dt><dd>@a.ActiveBacklogs</dd></div>
+            </dl>
+        </section>
+        <section class="card">
+            <h2>Contact and links</h2>
+            <EditForm Model="_p.Profile" OnValidSubmit="Save" class="form-grid">
+                <DataAnnotationsValidator />
+                <div class="field"><label for="phone">Phone</label><InputText id="phone" type="tel" autocomplete="tel" @bind-Value="_p.Profile.Phone" /><ValidationMessage For="() => _p.Profile.Phone" /></div>
+                <div class="field"><label for="resume">Resume link</label><InputText id="resume" type="url" placeholder="https://" @bind-Value="Resume" /><ValidationMessage For="() => _p.Profile.ResumeUrl" /></div>
+                <div class="field"><label for="li">LinkedIn</label><InputText id="li" type="url" placeholder="https://" @bind-Value="LinkedIn" /><ValidationMessage For="() => _p.Profile.LinkedInUrl" /></div>
+                <div class="field"><label for="gh">GitHub</label><InputText id="gh" type="url" placeholder="https://" @bind-Value="GitHub" /><ValidationMessage For="() => _p.Profile.GitHubUrl" /></div>
+                <div class="field span"><label for="skills">Skills</label><InputTextArea id="skills" rows="2" @bind-Value="_p.Profile.Skills" /><ValidationMessage For="() => _p.Profile.Skills" /></div>
+                <div class="actions span"><button class="btn btn-primary" disabled="@Busy">Save changes</button></div>
+            </EditForm>
+        </section>
+        <PushToggle />
+        <ChangePassword />
+    </div>
+</AsyncView>
+@code {
+    private StudentProfileDto? _p;
+    // An emptied link must be sent as "no link", not as an invalid empty URL.
+    private string? Resume { get => _p!.Profile.ResumeUrl; set => _p!.Profile.ResumeUrl = Blank(value); }
+    private string? LinkedIn { get => _p!.Profile.LinkedInUrl; set => _p!.Profile.LinkedInUrl = Blank(value); }
+    private string? GitHub { get => _p!.Profile.GitHubUrl; set => _p!.Profile.GitHubUrl = Blank(value); }
+    private static string? Blank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _p = await Api.Get<StudentProfileDto>("me/profile"));
+    private Task Save() => Run(() => Api.Put("me/profile", _p!.Profile), "Profile saved.");
+}

@@ -1,0 +1,43 @@
+@page "/assessments/results/{Id:int}"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Result · CampusFlow</PageTitle>
+<a class="back" href="/assessments">← Assessments</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head"><div><h1 tabindex="-1">@_r!.Title</h1><p>Submitted @Fmt.When(_r.SubmittedAt)</p></div></div>
+    <section class="card score">
+        <div class="score-num"><b>@Fmt.Num(_r.Percent)%</b><Pill Tone="@(_r.Passed ? "good" : "bad")">@(_r.Passed ? "Pass" : "Below pass mark")</Pill></div>
+        <div class="meter" role="img" aria-label="@($"{_r.Percent}% scored, pass mark {_r.PassPercent}%")"><span style="width:@P(_r.Percent)%"></span><i style="left:@P(_r.PassPercent)%"></i></div>
+        <p>@Fmt.Num(_r.Score) of @Fmt.Num(_r.MaxScore) marks. Pass mark @Fmt.Num(_r.PassPercent)%. Time taken @((int)(_r.SubmittedAt - _r.StartedAt).TotalMinutes) min.</p>
+        @if (!_r.AnswersRevealed) { <p class="muted">Correct answers are hidden while attempts are still possible, or because the placement office turned them off.</p> }
+    </section>
+    <h2>Your answers</h2>
+    <div class="stack">
+        @foreach (var a in _r.Answers)
+        {
+            <section class="card">
+                <div class="section-head"><p class="prose"><strong>@a.Number. @a.Text</strong></p>@if (_r.AnswersRevealed) { <span class="nowrap @(a.IsCorrect ? "text-good" : "text-bad")"><Icon Name="@(a.IsCorrect ? "check" : "x")" />@Fmt.Num(a.Awarded) / @Fmt.Num(a.Marks)</span> }</div>
+                @if (a.Options.Count > 0)
+                {
+                    <ul class="review">
+                        @foreach (var (o, i) in a.Options.Select((o, i) => (o, i)))
+                        {
+                            var picked = a.SelectedOptions.Contains(i); var right = a.CorrectOptions?.Contains(i) == true;
+                            <li class="@(right ? "right" : picked && _r.AnswersRevealed ? "wrong" : picked ? "picked" : "")">@o@if (picked) { <small>your answer</small> }@if (right) { <small>correct</small> }</li>
+                        }
+                    </ul>
+                    @if (a.SelectedOptions.Count == 0) { <p class="muted">You left this blank.</p> }
+                }
+                else { <p>Your answer: <strong>@(a.TextAnswer ?? "blank")</strong>@if (a.CorrectText != null) { <text>. Correct: </text><strong>@a.CorrectText.Replace("|", " or ")</strong> }</p> }
+                @if (a.Explanation != null) { <p class="note">@a.Explanation</p> }
+            </section>
+        }
+    </div>
+</AsyncView>
+@code {
+    [Parameter] public int Id { get; set; }
+    private AttemptResultDto? _r;
+    private static string P(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _r = await Api.Get<AttemptResultDto>($"assessments/attempts/{Id}/result"));
+}

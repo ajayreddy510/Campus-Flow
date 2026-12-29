@@ -1,0 +1,54 @@
+@page "/dashboard"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Dashboard · CampusFlow</PageTitle>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head">
+        <div><h1 tabindex="-1">Hello, @_d!.FullName.Split(' ')[0]</h1><p>@_d.Department · CGPA @Fmt.Num(_d.Cgpa)@(_d.Placed ? " · Placed" : "")</p></div>
+    </div>
+    <div class="stats">
+        <a class="stat @(_d.AwaitingResponse > 0 ? "stat-call" : "")" href="/drives"><b>@_d.AwaitingResponse</b><span>awaiting your response</span></a>
+        <a class="stat" href="/drives"><b>@_d.EligibleOpen</b><span>open drives you qualify for</span></a>
+        <a class="stat" href="/applications"><b>@_d.ActiveApplications</b><span>active applications</span></a>
+        <a class="stat" href="/applications"><b>@_d.Offers</b><span>@(_d.Offers == 1 ? "offer" : "offers")</span></a>
+    </div>
+    <div class="columns">
+        <div class="stack">
+            <section>
+                <div class="section-head"><h2>Respond before the deadline</h2><a href="/drives">All drives</a></div>
+                @if (_d.NeedsResponse.Count == 0) { <Empty Icon="check" Title="You are up to date" Text="You have responded to every open drive you qualify for." /> }
+                else { <div class="drive-list">@foreach (var d in _d.NeedsResponse) { <DriveCard Drive="d" /> }</div> }
+            </section>
+            <section>
+                <div class="section-head"><h2>Your applications</h2><a href="/applications">View all</a></div>
+                @if (_d.Applications.Count == 0) { <Empty Icon="route" Title="No applications yet" Text="Register for a drive and follow its stages here." /> }
+                @foreach (var a in _d.Applications)
+                {
+                    <a class="card app-row" href="/drives/@a.DriveId"><div class="app-row-head"><strong>@a.CompanyName</strong><span class="muted">@a.RoleTitle</span><Pill Tone="@Fmt.Tone(a.Registration.Status)">@Fmt.Name(a.Registration.Status)</Pill></div><StageTrack Compact Stages="a.Stages" Registration="a.Registration" /></a>
+                }
+            </section>
+        </div>
+        <aside class="stack">
+            <section class="card">
+                <h2>Coming up</h2>
+                @if (_d.Upcoming.Count == 0) { <p class="muted">Nothing scheduled. Interview dates and test deadlines will show here.</p> }
+                <ul class="agenda">
+                    @foreach (var e in _d.Upcoming) { <li><a href="@e.Link"><strong>@e.Title</strong><span>@e.Subtitle</span><small>@Fmt.When(e.At)</small></a></li> }
+                </ul>
+            </section>
+            <section class="card">
+                <h2>Assessments to take</h2>
+                @if (_d.Assessments.Count == 0) { <p class="muted">No assessments are open for you.</p> }
+                <ul class="agenda">
+                    @foreach (var a in _d.Assessments) { <li><a href="/assessments"><strong>@a.Title</strong><span>@a.QuestionCount questions · @a.DurationMinutes min</span></a></li> }
+                </ul>
+            </section>
+            <PushToggle />
+        </aside>
+    </div>
+</AsyncView>
+@code {
+    private StudentDashboardDto? _d;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _d = await Api.Get<StudentDashboardDto>("me/dashboard"));
+}

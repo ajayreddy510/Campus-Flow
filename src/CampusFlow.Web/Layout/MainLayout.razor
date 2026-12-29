@@ -1,0 +1,91 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Nav
+@inject ApiClient Api
+@inject Session Session
+@inject InboxState Inbox
+@inject IJSRuntime Js
+
+<a class="skip" href="@(Nav.Uri.Split('#')[0])#main">Skip to content</a>
+<div class="shell @(_open ? "nav-open" : "")">
+    <aside class="side" id="side-nav">
+        <a class="brand" href="/"><img src="favicon.svg" alt="" width="30" height="30" />CampusFlow</a>
+        <nav aria-label="Main">
+            @foreach (var (href, icon, text, all) in Links())
+            {
+                <NavLink href="@href" Match="@(all ? NavLinkMatch.All : NavLinkMatch.Prefix)"><Icon Name="@icon" Size="20" />@text</NavLink>
+            }
+        </nav>
+        <div class="side-foot">
+            <strong>@Session.User?.FullName</strong>
+            <small>@(Session.User?.Role switch { UserRole.Officer => "Placement officer", UserRole.Admin => "Admin", _ => "Student" })</small>
+            <button type="button" class="side-btn" @onclick="SignOut"><Icon Name="logout" />Sign out</button>
+        </div>
+    </aside>
+    <button type="button" class="scrim" aria-label="Close menu" @onclick="() => _open = false"></button>
+    <div class="content">
+        <header class="topbar">
+            <button type="button" class="icon-btn menu-btn" aria-label="Open menu" aria-expanded="@(_open ? "true" : "false")" aria-controls="side-nav" @onclick="() => _open = true"><Icon Name="menu" Size="22" /></button>
+            <span class="topbar-brand">CampusFlow</span>
+            <span class="grow"></span>
+            <button type="button" class="icon-btn" aria-label="Switch between light and dark" @onclick="Theme"><Icon Name="sun" Size="20" /></button>
+            @if (IsStudent)
+            {
+                <a class="icon-btn bell" href="/notifications" aria-label="@($"Notifications, {Inbox.Unread} unread")"><Icon Name="bell" Size="20" />@if (Inbox.Unread > 0) { <span class="badge">@(Inbox.Unread > 9 ? "9+" : Inbox.Unread)</span> }</a>
+            }
+            else { <a class="icon-btn" href="/account" aria-label="Your account"><Icon Name="user" Size="20" /></a> }
+        </header>
+        @if (Api.IsSlow) { <SlowNotice /> }
+        <main id="main" tabindex="-1">
+            <ErrorBoundary @ref="_boundary">
+                <ChildContent>@Body</ChildContent>
+                <ErrorContent><Empty Icon="alert" Title="This page hit a problem" Text="Reload the page to continue."><button type="button" class="btn" @onclick="() => Nav.Refresh(true)">Reload</button></Empty></ErrorContent>
+            </ErrorBoundary>
+        </main>
+    </div>
+</div>
+
+@code {
+    private bool _open;
+    private ErrorBoundary? _boundary;
+    private readonly CancellationTokenSource _stop = new();
+    private bool IsStudent => Session.User?.Role == UserRole.Student;
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnMoved;
+        Api.SlowChanged += Refresh;
+        Inbox.Changed += Refresh;
+        if (IsStudent) _ = PollInbox();
+    }
+
+    private async Task PollInbox()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(2));
+        try
+        {
+            do
+            {
+                try { if (IsStudent) Inbox.Set((await Api.Get<NotificationListDto>("me/notifications?take=1")).Unread); } catch (ApiError) { }
+            } while (await timer.WaitForNextTickAsync(_stop.Token));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private IEnumerable<(string, string, string, bool)> Links()
+    {
+        if (IsStudent)
+            return [("dashboard", "home", "Dashboard", false), ("drives", "briefcase", "Placement drives", false), ("applications", "route", "My applications", false),
+                ("assessments", "test", "Assessments", false), ("interviews", "mic", "Mock interviews", false), ("profile", "user", "Profile", false)];
+        List<(string, string, string, bool)> links = [("manage", "chart", "Overview", true), ("manage/drives", "briefcase", "Drives", false), ("manage/assessments", "test", "Assessments", false),
+            ("manage/students", "users", "Students", false), ("manage/broadcasts", "send", "Broadcasts", false)];
+        if (Session.User?.Role == UserRole.Admin) links.Add(("manage/staff", "shield", "Staff accounts", false));
+        return links;
+    }
+
+    private void OnMoved(object? s, LocationChangedEventArgs e) { _open = false; _boundary?.Recover(); Refresh(); }
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    private async Task Theme() => await Js.InvokeVoidAsync("campusflow.toggleTheme");
+    private async Task SignOut() { await Api.SignOut(); Nav.NavigateTo("/login"); }
+    public void Dispose() { Nav.LocationChanged -= OnMoved; Api.SlowChanged -= Refresh; Inbox.Changed -= Refresh; _stop.Cancel(); }
+}

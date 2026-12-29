@@ -1,0 +1,48 @@
+@page "/manage"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Overview · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Placement overview</h1><p>@(_year == null ? "All graduation years" : $"Class of {_year}")</p></div>
+    @if (_d != null) { <label class="select-inline">Class of <select value="@_year" @onchange="ChangeYear"><option value="">All years</option>@foreach (var y in _d.Years) { <option value="@y">@y</option> }</select></label> }
+    <a class="btn btn-primary" href="/manage/drives/new"><Icon Name="plus" />New drive</a></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="stats">
+        <div class="stat"><b>@_d!.Placed <small>of @_d.Students</small></b><span>students placed@(_d.Students > 0 ? $" ({100 * _d.Placed / _d.Students}%)" : "")</span></div>
+        <div class="stat"><b>@_d.OpenDrives</b><span>drives open now, @_d.TotalDrives published in all</span></div>
+        <div class="stat"><b>@_d.Registrations</b><span>registrations, @Fmt.Plural(_d.Offers, "offer")</span></div>
+        <div class="stat"><b>@(_d.AveragePackage == null ? "–" : $"₹{Fmt.Num(_d.AveragePackage.Value)} LPA")</b><span>average package@(_d.HighestPackage == null ? "" : $", highest ₹{Fmt.Num(_d.HighestPackage.Value)} LPA")</span></div>
+    </div>
+    <section class="card">
+        <div class="section-head"><div><h2>Has every eligible student responded?</h2><p class="muted">Drives in progress, all graduation years. A response is a registration or a "not interested".</p></div></div>
+        @if (_d.Drives.Count == 0) { <p class="muted">No drives are in progress.</p> }
+        else
+        {
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Drive</th><th>Status</th><th>Responded</th><th>Waiting</th><th>Registered</th><th>Selected</th></tr></thead>
+                <tbody>
+                    @foreach (var d in _d.Drives)
+                    {
+                        <tr><td><a href="/manage/drives/@d.DriveId">@d.Name</a></td><td class="nowrap"><Pill Tone="@Fmt.Tone(d.Status)">@d.Status</Pill> <small class="muted">@(d.Status == DriveStatus.Open ? Fmt.Left(d.Deadline) : "")</small></td>
+                            <td><span class="mini-bar" role="img" aria-label="@($"{d.Responded} of {d.Eligible} responded")"><span style="width:@(d.Eligible == 0 ? 0 : 100 * d.Responded / d.Eligible)%"></span></span> @d.Responded of @d.Eligible</td>
+                            <td>@(d.Eligible - d.Responded)</td><td>@d.Registered</td><td>@d.Selected</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    <div class="grid-2">
+        <section class="card"><h2>Placement rate by department</h2><Bars Caption="Placement rate by department" Max="100" Items="@_d.Departments.Select(x => new Bars.Item(x.Department, x.Students == 0 ? 0 : 100.0 * x.Placed / x.Students, $"{x.Placed} of {x.Students}"))" /></section>
+        <section class="card"><h2>Where registrations stand</h2><Bars Caption="Registrations by status" Items="@_d.RegistrationFunnel.Select(x => new Bars.Item(x.Label == "InProgress" ? "In progress" : x.Label, x.Value, x.Value.ToString()))" />
+            <h2 class="mt">Students who took each assessment</h2>
+            @if (_d.AssessmentParticipation.Count == 0) { <p class="muted">No assessments published yet.</p> }
+            else { <Bars Caption="Students per assessment" Items="@_d.AssessmentParticipation.Select(x => new Bars.Item(x.Label, x.Value, x.Value.ToString()))" /> }</section>
+    </div>
+    <p class="muted">@_d.Activated of @_d.Students students have activated their accounts. <a href="/manage/students">Manage students</a></p>
+</AsyncView>
+@code {
+    private AnalyticsDto? _d;
+    private int? _year;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _d = await Api.Get<AnalyticsDto>("admin/analytics" + (_year == null ? "" : $"?year={_year}")));
+    private Task ChangeYear(ChangeEventArgs e) { _year = int.TryParse(e.Value?.ToString(), out var y) ? y : null; return Fetch(); }
+}

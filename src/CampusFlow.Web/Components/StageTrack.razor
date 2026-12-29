@@ -1,0 +1,39 @@
+@* The path through a drive: one node per stage, filled up to where the candidate has reached. *@
+<ol class="track @(Compact ? "track-compact" : "")">
+    <li class="@(Registration == null ? "" : "done")"><span class="node">@if (Registration != null) { <Icon Name="check" Size="12" /> }</span><div><strong>Registration</strong>@if (Registration != null && !Compact) { <small>@Fmt.Day(Registration.RegisteredAt)</small> }</div></li>
+    @foreach (var s in Stages)
+    {
+        var state = State(s);
+        <li class="@state">
+            <span class="node">@if (state == "done") { <Icon Name="check" Size="12" /> } else if (state == "failed") { <Icon Name="x" Size="12" /> }</span>
+            <div>
+                <strong>@s.Name</strong>
+                @if (!Compact)
+                {
+                    <small>@(s.ScheduledAt == null ? "Date to be announced" : Fmt.When(s.ScheduledAt))</small>
+                    @if (state == "current") { <small class="here">You are here</small> }
+                }
+            </div>
+        </li>
+    }
+</ol>
+@code {
+    [Parameter, EditorRequired] public List<StageDto> Stages { get; set; } = [];
+    [Parameter] public MyRegistrationDto? Registration { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    private string State(StageDto s)
+    {
+        if (Registration == null) return "";
+        var current = Stages.FirstOrDefault(x => x.Id == Registration.CurrentStageId);
+        if (current == null) return "";
+        if (s.Order < current.Order) return "done";
+        if (s.Order > current.Order) return "";
+        return Registration.CurrentOutcome switch
+        {
+            StageOutcome.Cleared or StageOutcome.Selected => "done",
+            StageOutcome.Rejected or StageOutcome.Absent => "failed",
+            _ => "current"
+        };
+    }
+}

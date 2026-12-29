@@ -1,0 +1,35 @@
+@inherits PageBase
+@inject IJSRuntime Js
+@if (_state is "on" or "off")
+{
+    <section class="card">
+        <h2>Browser alerts</h2>
+        <p class="muted">@(_state == "on" ? "This browser gets an alert when a drive opens or your status changes." : "Get an alert on this device when a drive opens or your status changes.")</p>
+        <button type="button" class="btn" disabled="@Busy" @onclick="Toggle">@(_state == "on" ? "Turn off alerts" : "Turn on alerts")</button>
+    </section>
+}
+@code {
+    private record Subscription(string Endpoint, string P256dh, string Auth);
+    private string _state = "unsupported";
+    protected override async Task OnInitializedAsync() => _state = await Js.InvokeAsync<string>("campusflow.pushState");
+
+    private Task Toggle() => Run(async () =>
+    {
+        try
+        {
+            if (_state == "on")
+            {
+                if (await Js.InvokeAsync<string?>("campusflow.pushUnsubscribe") is { } endpoint) await Api.Delete("me/push?endpoint=" + Uri.EscapeDataString(endpoint));
+                _state = "off";
+                return;
+            }
+            var key = await Api.Get<PushKeyDto>("me/push-key");
+            var sub = await Js.InvokeAsync<Subscription?>("campusflow.pushSubscribe", key.PublicKey);
+            if (sub == null) throw new ApiError("Alerts are blocked. Allow notifications for this site in your browser settings.");
+            await Api.Post("me/push", new PushSubscriptionRequest { Endpoint = sub.Endpoint, P256dh = sub.P256dh, Auth = sub.Auth });
+            _state = "on";
+            Toasts.Success("Alerts are on for this browser.");
+        }
+        catch (JSException) { throw new ApiError("This browser could not turn on alerts."); }
+    });
+}

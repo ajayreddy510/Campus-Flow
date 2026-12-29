@@ -1,0 +1,47 @@
+@page "/assessments"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Assessments · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Assessments</h1><p>Timed tests set by your placement office.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_items.Count == 0) { <Empty Icon="test" Title="No assessments yet" Text="Tests for you and for drives you registered for will show here." /> }
+    <div class="stack">
+        @foreach (var a in _items)
+        {
+            var running = a.MyAttempts.Any(t => t.SubmittedAt == null) && a.CanStart;
+            <section class="card">
+                <div class="section-head"><div><h2>@a.Title</h2><p class="muted">@(a.DriveName ?? "Open to all students")</p></div>
+                    @if (a.CanStart) { <button type="button" class="btn btn-primary" @onclick="() => Open(a, running)">@(running ? "Continue" : a.MyAttempts.Count > 0 ? "Try again" : "Start")</button> }
+                    else { <span class="muted">@a.BlockedReason</span> }</div>
+                @if (a.Description != null) { <p>@a.Description</p> }
+                <p class="drive-facts"><span>@a.QuestionCount questions</span><span>@a.DurationMinutes minutes</span><span>@Fmt.Num(a.TotalMarks) marks</span><span>Pass at @Fmt.Num(a.PassPercent)%</span>@if (a.OpensAt > DateTime.UtcNow) { <span>Opens @Fmt.When(a.OpensAt)</span> }@if (a.ClosesAt != null) { <span>Closes @Fmt.When(a.ClosesAt)</span> }</p>
+                @if (a.MyAttempts.Any(t => t.SubmittedAt != null))
+                {
+                    <ul class="attempts">
+                        @foreach (var (t, i) in a.MyAttempts.Select((t, i) => (t, i + 1)).Where(x => x.t.SubmittedAt != null))
+                        { <li><a href="/assessments/results/@t.Id">Attempt @i: @Fmt.Num(t.Score) of @Fmt.Num(t.MaxScore)</a> <Pill Tone="@(t.Passed ? "good" : "bad")">@(t.Passed ? "Pass" : "Below pass mark")</Pill></li> }
+                    </ul>
+                }
+            </section>
+        }
+    </div>
+</AsyncView>
+@if (_start != null)
+{
+    <Confirm Title="@($"Start {_start.Title}?")" Message="@($"You have {_start.DurationMinutes} minutes once you start, and the clock keeps running if you close the page.")" Action="Start now" Busy="Busy" OnConfirm="() => Begin(_start)" OnCancel="() => _start = null">
+        <ul class="bullets">
+            <li>Answers save as you go.</li>
+            <li>The test submits itself when time runs out.</li>
+            <li>@(_start.NegativeMarkPercent > 0 ? $"A wrong answer costs {Fmt.Num(_start.NegativeMarkPercent)}% of its marks. Blank answers cost nothing." : "Wrong answers do not lose marks.")</li>
+            <li>Leaving this tab is recorded and visible to the placement office.</li>
+        </ul>
+    </Confirm>
+}
+@code {
+    private List<AssessmentSummaryDto> _items = [];
+    private AssessmentSummaryDto? _start;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _items = await Api.Get<List<AssessmentSummaryDto>>("assessments"));
+    private Task Open(AssessmentSummaryDto a, bool running) { if (running) return Begin(a); _start = a; return Task.CompletedTask; }
+    private Task Begin(AssessmentSummaryDto a) => Run(async () => Nav.NavigateTo($"/assessments/take/{(await Api.Post<AttemptDto>($"assessments/{a.Id}/start")).Id}"));
+}

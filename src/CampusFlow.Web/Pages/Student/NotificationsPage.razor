@@ -1,0 +1,29 @@
+@page "/notifications"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+@inject InboxState Inbox
+<PageTitle>Notifications · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Notifications</h1></div>@if (_n?.Unread > 0) { <button type="button" class="btn" disabled="@Busy" @onclick="ReadAll">Mark all as read</button> }</div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_n!.Items.Count == 0) { <Empty Icon="bell" Title="Nothing yet" Text="Drive announcements and results will show here." /> }
+    <ul class="inbox">
+        @foreach (var i in _n.Items)
+        {
+            <li class="card @(i.Read ? "" : "unread")"><div class="grow"><strong>@i.Title</strong><p class="prose">@i.Body</p><small class="muted">@Fmt.Ago(i.CreatedAt)</small></div>
+                @if (i.Link != null && i.Link != "/notifications") { <button type="button" class="btn" @onclick="() => Open(i)">Open</button> }
+                else if (!i.Read) { <button type="button" class="btn btn-quiet" @onclick="() => Open(i)">Mark as read</button> }</li>
+        }
+    </ul>
+</AsyncView>
+@code {
+    private NotificationListDto? _n;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() { _n = await Api.Get<NotificationListDto>("me/notifications?take=100"); Inbox.Set(_n.Unread); }
+    private Task ReadAll() => Run(async () => { await Api.Post("me/notifications/read"); await Refresh(); });
+    private Task Open(NotificationDto n) => Run(async () =>
+    {
+        if (!n.Read) { await Api.Post($"me/notifications/{n.Id}/read"); await Refresh(); }
+        if (n.Link != null && n.Link != "/notifications") Nav.NavigateTo(n.Link);
+    });
+}

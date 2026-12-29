@@ -1,0 +1,160 @@
+@page "/assessments/take/{Id:int}"
+@attribute [Authorize(Roles = "Student")]
+@layout PublicLayout
+@inherits PageBase
+@implements IDisposable
+@inject IJSRuntime Js
+<PageTitle>@(_t?.Title ?? "Assessment") · CampusFlow</PageTitle>
+<main class="exam">
+    <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+        @{ var q = _t!.Questions[_at]; var a = _answers[q.Id]; }
+        <header class="exam-bar">
+            <div><h1 tabindex="-1">@_t.Title</h1><small aria-live="polite">@(_unsaved ? "Not saved. Retrying…" : _saving > 0 ? "Saving…" : "All answers saved")</small></div>
+            <div class="timer @(Left.TotalSeconds < 60 ? "urgent" : "")" role="timer" aria-label="Time left"><Icon Name="clock" />@($"{(int)Left.TotalMinutes:00}:{Left.Seconds:00}")</div>
+            <button type="button" class="btn btn-primary" @onclick="() => _confirm = true">Submit</button>
+        </header>
+        <div class="exam-body">
+            <section class="card question" @key="q.Id">
+                <p class="muted">Question @q.Number of @_t.Questions.Count · @Fmt.Num(q.Marks) @(q.Marks == 1 ? "mark" : "marks") · @Fmt.Name(q.Type)</p>
+                <h2 class="prose" id="qtext">@q.Text</h2>
+                @if (q.Options.Count > 0)
+                {
+                    <div class="options" role="group" aria-labelledby="qtext">
+                        @foreach (var (o, i) in q.Options.Select((o, i) => (o, i)))
+                        {
+                            <label class="option"><input type="@(q.Type == QuestionType.MultipleChoice ? "checkbox" : "radio")" name="@($"q{q.Id}")" checked="@a.SelectedOptions.Contains(i)" @onchange="() => Pick(q, i)" /><span>@o</span></label>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="field"><label for="ans">Your answer</label><input id="ans" inputmode="@(q.Type == QuestionType.Numeric ? "decimal" : "text")" autocomplete="off" maxlength="1000" value="@a.TextAnswer" @onchange="e => Type(q, e.Value?.ToString())" /></div>
+                }
+                <div class="actions">
+                    <button type="button" class="btn" disabled="@(_at == 0)" @onclick="() => _at--">Previous</button>
+                    <button type="button" class="btn" disabled="@(_at == _t.Questions.Count - 1)" @onclick="() => _at++">Next</button>
+                    <span class="grow"></span>
+                    @if (Answered(a)) { <button type="button" class="btn btn-quiet" @onclick="() => Clear(q)">Clear answer</button> }
+                </div>
+            </section>
+            <nav class="card palette" aria-label="Questions">
+                <h2>@_answers.Values.Count(Answered) of @_t.Questions.Count answered</h2>
+                <div>@foreach (var (x, i) in _t.Questions.Select((x, i) => (x, i))) { <button type="button" class="@(i == _at ? "at" : "") @(Answered(_answers[x.Id]) ? "done" : "")" aria-current="@(i == _at ? "true" : null)" aria-label="@($"Question {x.Number}, {(Answered(_answers[x.Id]) ? "answered" : "not answered")}")" @onclick="() => _at = i">@x.Number</button> }</div>
+            </nav>
+        </div>
+    </AsyncView>
+</main>
+@if (_confirm)
+{
+    var blank = _t!.Questions.Count - _answers.Values.Count(Answered);
+    <Confirm Title="Submit your answers?" Message="@(blank == 0 ? "You have answered every question. You cannot change answers after submitting." : $"{Fmt.Plural(blank, "question")} still blank. You cannot change answers after submitting.")" Action="Submit" Busy="Busy" OnConfirm="Submit" OnCancel="() => _confirm = false" />
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private AttemptDto? _t;
+    private Dictionary<int, SaveAnswerRequest> _answers = [];
+    private readonly SemaphoreSlim _queue = new(1, 1);
+    private readonly HashSet<int> _dirty = [];
+    private readonly CancellationTokenSource _stop = new();
+    private DotNetObjectReference<TakeAssessmentPage>? _ref;
+    private DateTime _endsAt;
+    private int _at, _saving;
+    private bool _confirm, _unsaved, _done;
+
+    private TimeSpan Left => _endsAt - DateTime.UtcNow is var d && d > TimeSpan.Zero ? d : TimeSpan.Zero;
+    private static bool Answered(SaveAnswerRequest a) => a.SelectedOptions.Count > 0 || !string.IsNullOrWhiteSpace(a.TextAnswer);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Fetch();
+        if (_t == null) return;
+        _ref = DotNetObjectReference.Create(this);
+        await Js.InvokeVoidAsync("campusflow.watchFocus", _ref);
+        _ = Tick();
+    }
+
+    private Task Fetch() => Load(async () =>
+    {
+        _t = await Api.Get<AttemptDto>($"assessments/attempts/{Id}");
+        // Counting from the server's remaining seconds avoids trusting the student's clock.
+        _endsAt = DateTime.UtcNow.AddSeconds(_t.SecondsLeft);
+        _answers = _t.Questions.ToDictionary(q => q.Id, q => new SaveAnswerRequest { QuestionId = q.Id, SelectedOptions = [.. q.SelectedOptions], TextAnswer = q.TextAnswer });
+    });
+
+    private async Task Tick()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var beat = 0;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+            {
+                if (Left == TimeSpan.Zero && !_done) { Toasts.Success("Time is up. Submitting your answers."); await Submit(); if (_done) return; }
+                if (_unsaved && ++beat % 5 == 0) await Flush();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private Task Pick(AttemptQuestionDto q, int i)
+    {
+        var s = _answers[q.Id].SelectedOptions;
+        if (q.Type == QuestionType.MultipleChoice) { if (!s.Remove(i)) s.Add(i); }
+        else { s.Clear(); s.Add(i); }
+        return Save(q.Id);
+    }
+
+    private Task Type(AttemptQuestionDto q, string? text) { _answers[q.Id].TextAnswer = text; return Save(q.Id); }
+    private Task Clear(AttemptQuestionDto q) { _answers[q.Id] = new() { QuestionId = q.Id }; return Save(q.Id); }
+    private Task Save(int question) { _dirty.Add(question); return Flush(); }
+
+    /// <summary>Sends unsaved answers one at a time, so an older save can never overwrite a newer one.</summary>
+    private async Task Flush()
+    {
+        _saving++;
+        await _queue.WaitAsync();
+        try
+        {
+            foreach (var id in _dirty.ToList())
+            {
+                _dirty.Remove(id);
+                try { await Api.Put($"assessments/attempts/{Id}/answers", _answers[id]); }
+                catch (ApiError ex)
+                {
+                    if (ex.Status is 0 or >= 500) { _dirty.Add(id); break; }
+                    Toasts.Error(ex.Message);
+                }
+            }
+            _unsaved = _dirty.Count > 0;
+        }
+        finally { _queue.Release(); _saving--; }
+    }
+
+    private async Task Submit()
+    {
+        await Run(async () =>
+        {
+            await Flush();
+            if (_unsaved && Left > TimeSpan.Zero) throw new ApiError("Some answers are not saved yet. Check your connection and submit again.");
+            await Api.Post<AttemptResultDto>($"assessments/attempts/{Id}/submit");
+            _done = true;
+            Nav.NavigateTo($"/assessments/results/{Id}", replace: true);
+        });
+    }
+
+    [JSInvokable]
+    public async Task OnLeftPage()
+    {
+        if (_done) return;
+        try { await Api.Post($"assessments/attempts/{Id}/focus-loss"); } catch (ApiError) { }
+        Toasts.Error("You left the test page. This has been recorded.");
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        ((IJSInProcessRuntime)Js).InvokeVoid("campusflow.stopFocus");
+        _ref?.Dispose();
+    }
+}

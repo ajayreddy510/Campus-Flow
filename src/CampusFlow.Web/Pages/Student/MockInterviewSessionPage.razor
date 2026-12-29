@@ -1,0 +1,112 @@
+@page "/interviews/{Id:int}"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+@implements IDisposable
+@inject IJSRuntime Js
+<PageTitle>Mock interview · CampusFlow</PageTitle>
+<a class="back" href="/interviews">← Mock interviews</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head">
+        <div class="grow"><h1 tabindex="-1">@_s!.TrackName</h1><p>@(_s.CompletedAt == null ? $"{_s.Answers.Count(a => a.Score != null)} of {_s.Answers.Count} answered" : $"Finished {Fmt.When(_s.CompletedAt)}")</p></div>
+        @if (_s.CompletedAt == null && _s.Answers.Any(a => a.Score != null)) { <button type="button" class="btn" disabled="@Busy" @onclick="Finish">End session</button> }
+    </div>
+    @if (_s.CompletedAt != null && _feedback == null)
+    {
+        <section class="card score"><div class="score-num"><b>@Fmt.Num(_s.OverallScore ?? 0)</b><span>out of 10</span></div>
+            <p>Scores reflect key points covered, length and delivery. They guide practice and do not judge whether every statement is correct, so compare with the model answers.</p>
+            <a class="btn btn-primary" href="/interviews">Practise again</a></section>
+        <div class="stack">@foreach (var a in _s.Answers) { <section class="card"><InterviewFeedback Answer="a" /></section> }</div>
+    }
+    else if (_feedback != null)
+    {
+        <section class="card"><InterviewFeedback Answer="_feedback" /><div class="actions end"><button type="button" class="btn btn-primary" @onclick="Next">@(_s.CompletedAt == null ? "Next question" : "See summary")</button></div></section>
+    }
+    else if (Current is { } q)
+    {
+        <section class="card question">
+            <p class="muted">Question @q.Number of @_s.Answers.Count</p>
+            <h2>@q.Question</h2>
+            <div class="actions">
+                <button type="button" class="btn" @onclick="@(() => Js.InvokeVoidAsync("campusflow.speak", q.Question).AsTask())"><Icon Name="volume" />Read aloud</button>
+                @if (_canListen) { <button type="button" class="btn @(_listening ? "btn-danger" : "")" @onclick="ToggleMic"><Icon Name="mic" />@(_listening ? "Stop recording" : "Answer by voice")</button> }
+                <span class="grow"></span><span class="muted" role="timer">@($"{(int)Elapsed.TotalMinutes}:{Elapsed.Seconds:00}")</span>
+            </div>
+            <div class="field"><label for="answer">Your answer</label><textarea id="answer" rows="9" maxlength="8000" @bind="_text" @bind:event="oninput"></textarea><small class="muted">@Fmt.Plural(_text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, "word"). Aim for 60 to 150.@(_canListen ? " Voice uses your browser's speech service." : "")</small></div>
+            <div class="actions end"><button type="button" class="btn btn-quiet" disabled="@Busy" @onclick="@(() => Submit(""))">Skip</button><button type="button" class="btn btn-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(_text))" @onclick="() => Submit(_text)">Get feedback</button></div>
+        </section>
+    }
+</AsyncView>
+@code {
+    [Parameter] public int Id { get; set; }
+    private InterviewSessionDto? _s;
+    private InterviewAnswerDto? _feedback;
+    private string _text = "";
+    private bool _canListen, _listening;
+    private DateTime _started = DateTime.UtcNow;
+    private DotNetObjectReference<MockInterviewSessionPage>? _ref;
+    private readonly CancellationTokenSource _stop = new();
+    private InterviewAnswerDto? Current => _s?.Answers.FirstOrDefault(a => a.Score == null);
+    private TimeSpan Elapsed => DateTime.UtcNow - _started;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canListen = await Js.InvokeAsync<bool>("campusflow.canListen");
+        await Fetch();
+        _started = DateTime.UtcNow;
+        _ = Tick();
+    }
+
+    private async Task Tick()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try { while (await timer.WaitForNextTickAsync(_stop.Token)) if (_feedback == null && _s?.CompletedAt == null) StateHasChanged(); } catch (OperationCanceledException) { }
+    }
+
+    private Task Fetch() => Load(async () => _s = await Api.Get<InterviewSessionDto>($"interviews/{Id}"));
+
+    private Task Submit(string text) => Run(async () =>
+    {
+        await StopAudio();
+        _feedback = await Api.Post<InterviewAnswerDto>($"interviews/{Id}/answers", new SubmitInterviewAnswerRequest { AnswerId = Current!.Id, Answer = text, DurationSeconds = Math.Min(3600, (int)Elapsed.TotalSeconds) });
+        _s = await Api.Get<InterviewSessionDto>($"interviews/{Id}");
+        _text = "";
+    });
+
+    private void Next() { _feedback = null; _started = DateTime.UtcNow; }
+    private Task Finish() => Run(async () => { await StopAudio(); _s = await Api.Post<InterviewSessionDto>($"interviews/{Id}/finish"); _feedback = null; });
+
+    private async Task ToggleMic()
+    {
+        if (_listening) { await Js.InvokeVoidAsync("campusflow.stopListening"); _listening = false; return; }
+        await Js.InvokeVoidAsync("campusflow.stopSpeaking");
+        _ref ??= DotNetObjectReference.Create(this);
+        try { await Js.InvokeVoidAsync("campusflow.listen", _ref); _listening = true; }
+        catch (JSException) { Toasts.Error("The microphone could not start. Type your answer instead."); }
+    }
+
+    private async Task StopAudio()
+    {
+        await Js.InvokeVoidAsync("campusflow.stopSpeaking");
+        if (_listening) { await Js.InvokeVoidAsync("campusflow.stopListening"); _listening = false; }
+    }
+
+    [JSInvokable] public void OnSpeech(string text) { _text = (_text.TrimEnd() + " " + text.Trim()).Trim(); StateHasChanged(); }
+
+    [JSInvokable]
+    public void OnSpeechEnd(string? error)
+    {
+        _listening = false;
+        if (error == "not-allowed") Toasts.Error("Microphone access is blocked. Allow it in your browser, or type your answer.");
+        else if (error is not (null or "no-speech" or "aborted")) Toasts.Error("Voice input stopped. Type your answer or try again.");
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        var js = (IJSInProcessRuntime)Js;
+        js.InvokeVoid("campusflow.stopSpeaking");
+        js.InvokeVoid("campusflow.stopListening");
+        _ref?.Dispose();
+    }
+}

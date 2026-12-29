@@ -1,0 +1,23 @@
+@* Horizontal bars for one measure. Values are printed beside each bar, so nothing depends on colour or hover. *@
+<table class="bars">
+    <caption class="sr-only">@Caption</caption>
+    <tbody>
+        @foreach (var i in Items)
+        {
+            <tr title="@i.Label: @(i.Text)"><th scope="row">@i.Label</th><td class="bar-cell"><span class="bar" style="width:@Width(i.Value)"></span></td><td class="bar-value">@i.Text</td></tr>
+        }
+    </tbody>
+</table>
+@code {
+    public record Item(string Label, double Value, string Text);
+    [Parameter, EditorRequired] public string Caption { get; set; } = "";
+    [Parameter, EditorRequired] public IEnumerable<Item> Items { get; set; } = [];
+    /// <summary>Set to 100 for percentages; otherwise the largest value fills the row.</summary>
+    [Parameter] public double? Max { get; set; }
+
+    private string Width(double v)
+    {
+        var max = Max ?? Items.Select(i => i.Value).DefaultIfEmpty(1).Max();
+        return max <= 0 ? "0" : (100 * v / max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    }
+}

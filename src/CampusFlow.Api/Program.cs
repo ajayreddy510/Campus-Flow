@@ -77,11 +77,23 @@ services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
     o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = "Too many requests. Wait a minute and try again." }, ct);
-    var limit = config.GetValue("AUTH_RATE_LIMIT", 60);
-    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
-        // Render sits behind Cloudflare, which reports the real client here. Accounts also lock on their own.
-        http.Request.Headers["CF-Connecting-IP"].FirstOrDefault() ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) }));
+    // Render sits behind Cloudflare, which reports the real client here.
+    static string Client(HttpContext http) => http.Request.Headers["CF-Connecting-IP"].FirstOrDefault() ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    FixedWindowRateLimiterOptions PerMinute(int permits) => new() { PermitLimit = permits, Window = TimeSpan.FromMinutes(1) };
+    // A whole campus can share one address, so this is generous. Accounts also lock on their own after repeated failures.
+    var limit = config.GetValue("AUTH_RATE_LIMIT", 600);
+    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(Client(http), _ => PerMinute(limit)));
+    o.AddPolicy("reset-link", http => RateLimitPartition.GetFixedWindowLimiter(Client(http), _ => PerMinute(Math.Min(limit, 60))));
+    o.AddPolicy("unlimited", _ => RateLimitPartition.GetNoLimiter(""));
+
+    // In a rush, requests wait their turn instead of running the database out of connections (20, see DatabaseSetup).
+    // Checking passwords is slow by design, so sign-ins have their own line and do not hold up everyone else.
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        http.Request.Path.StartsWithSegments("/health") ? RateLimitPartition.GetNoLimiter("health")
+        : http.Request.Path.StartsWithSegments("/api/v1/auth") && !http.Request.Path.StartsWithSegments("/api/v1/auth/refresh") ? Queue("auth", 4)
+        : Queue("rest", 12));
+    static RateLimitPartition<string> Queue(string name, int atOnce) =>
+        RateLimitPartition.GetConcurrencyLimiter(name, _ => new ConcurrencyLimiterOptions { PermitLimit = atOnce, QueueLimit = 1000, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
 });
 
 var app = builder.Build();

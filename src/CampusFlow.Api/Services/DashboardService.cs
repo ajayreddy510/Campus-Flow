@@ -5,7 +5,7 @@ using CampusFlow.Shared;
 
 namespace CampusFlow.Api.Services;
 
-public class DashboardService(UserRepository users, DriveRepository driveRepo, DriveRegistrationRepository registrations, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling, OfferService offerService)
+public class DashboardService(UserRepository users, DriveRepository driveRepo, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling, OfferService offerService)
 {
     public async Task<StudentDashboardDto> StudentAsync(int studentId)
     {
@@ -40,16 +40,10 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, D
         var placed = await analytics.PlacedByDepartmentAsync(year);
         var offers = await analytics.OffersAsync(year);
         var status = await analytics.RegistrationsByStatusAsync(year);
-        var selected = await analytics.SelectedByDriveAsync();
         var list = await driveRepo.ListAsync(includeDrafts: false);
         var packages = offers.Where(o => o.PackageLpa != null).Select(o => o.PackageLpa!.Value).ToList();
 
-        var progress = new List<DriveProgressDto>();
-        foreach (var d in list.Where(d => d.Status is DriveStatus.Open or DriveStatus.Closed).OrderBy(d => d.Status).ThenBy(d => d.RegistrationDeadline).Take(8))
-        {
-            var a = await drives.AssuranceAsync(d.Id);
-            progress.Add(new(d.Id, d.DisplayName, d.Status, d.RegistrationDeadline, a.Eligible, a.Registered + a.Declined, await registrations.CountAsync(d.Id), selected.GetValueOrDefault(d.Id)));
-        }
+        var progress = await drives.ProgressAsync(list.Where(d => d.Status is DriveStatus.Open or DriveStatus.Closed).OrderBy(d => d.Status).ThenBy(d => d.RegistrationDeadline).Take(8).ToList());
         RegistrationStatus[] order = [RegistrationStatus.Registered, RegistrationStatus.InProgress, RegistrationStatus.Selected, RegistrationStatus.Rejected];
         return new(totals.Values.Sum(), await analytics.ActivatedAsync(year), placed.Values.Sum(), list.Count(d => d.IsAccepting(DateTime.UtcNow)), list.Count,
             status.Where(s => s.Key != RegistrationStatus.Withdrawn).Sum(s => s.Value), offers.Count, offers.Count(o => o.Accepted),

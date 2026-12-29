@@ -17,6 +17,18 @@ public class UserRepository(AppDbContext db)
     public Task<List<StudentProfile>> ActiveStudentsAsync() =>
         db.Students.Include(s => s.User).Where(s => s.User.IsActive).AsNoTracking().ToListAsync();
 
+    /// <summary>Active students with only what the eligibility rules read, which is much lighter than whole profiles.</summary>
+    public Task<List<StudentProfile>> EligibilityProfilesAsync() =>
+        db.Students.Where(s => s.User.IsActive).Select(s => new StudentProfile
+        {
+            UserId = s.UserId, Department = s.Department, GraduationYear = s.GraduationYear, Cgpa = s.Cgpa,
+            TenthPercent = s.TenthPercent, TwelfthPercent = s.TwelfthPercent, ActiveBacklogs = s.ActiveBacklogs
+        }).AsNoTracking().ToListAsync();
+
+    /// <summary>For each student holding an offer, the drives it came from.</summary>
+    public async Task<ILookup<int, int>> OfferDrivesAsync() =>
+        (await db.Registrations.Where(DriveRegistration.HoldsOffer).Select(r => new { r.StudentId, r.DriveId }).ToListAsync()).ToLookup(r => r.StudentId, r => r.DriveId);
+
     /// <summary>Students holding an offer, optionally ignoring offers from one drive.</summary>
     public async Task<HashSet<int>> PlacedStudentIdsAsync(int? exceptDriveId = null) =>
         (await db.Registrations

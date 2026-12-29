@@ -100,15 +100,33 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
     {
         var activation = user.ActivatedAt == null;
         var token = NewToken();
-        var expires = DateTime.UtcNow + (activation ? TimeSpan.FromDays(7) : TimeSpan.FromHours(2));
+        var expires = DateTime.UtcNow + (activation ? ActivationLife : TimeSpan.FromHours(2));
         await db.UserTokens.Where(t => t.UserId == user.Id && t.UsedAt == null).ExecuteDeleteAsync();
         db.UserTokens.Add(new UserToken { UserId = user.Id, TokenHash = Hash(token), ExpiresAt = expires });
         await db.SaveChangesAsync();
         var link = $"{options.FrontendUrl}/set-password?token={token}";
         var queued = activation
-            ? await notifications.EmailAsync(user, "Activate your CampusFlow account", $"Hello {user.FullName},\nYour placement account is ready. Open the link below to choose a password. It works once and expires in 7 days.", link)
+            ? await notifications.EmailAsync(user, ActivationSubject, ActivationBody(user), link)
             : await notifications.EmailAsync(user, "Reset your CampusFlow password", $"Hello {user.FullName},\nOpen the link below to choose a new password. It works once and expires in 2 hours. If you did not ask for this, ignore this email.", link);
         return new(link, expires, queued);
+    }
+
+    private const string ActivationSubject = "Activate your CampusFlow account";
+    private static readonly TimeSpan ActivationLife = TimeSpan.FromDays(7);
+    private static string ActivationBody(User user) => $"Hello {user.FullName},\nYour placement account is ready. Open the link below to choose a password. It works once and expires in 7 days.";
+
+    /// <summary>Activation emails for newly imported accounts, saved together because there can be thousands. Without email, staff copy links one at a time instead.</summary>
+    public async Task EmailActivationLinksAsync(List<User> created)
+    {
+        if (!options.EmailConfigured || created.Count == 0) return;
+        var mail = new List<(User, string, string, string)>();
+        foreach (var user in created)
+        {
+            var token = NewToken();
+            db.UserTokens.Add(new UserToken { UserId = user.Id, TokenHash = Hash(token), ExpiresAt = DateTime.UtcNow + ActivationLife });
+            mail.Add((user, ActivationSubject, ActivationBody(user), $"{options.FrontendUrl}/set-password?token={token}"));
+        }
+        await notifications.EmailManyAsync(mail);
     }
 
     public async Task<AuthResponse> ChangePasswordAsync(int userId, ChangePasswordRequest req)

@@ -20,6 +20,11 @@ public class DriveRepository(AppDbContext db)
     public Task<List<PlacementDrive>> DueForReminderAsync(DateTime now, DateTime until) =>
         db.Drives.Where(d => d.Status == DriveStatus.Open && !d.AutoReminderSent && d.RegistrationDeadline > now && d.RegistrationDeadline <= until).ToListAsync();
 
+    /// <summary>Who marked themselves not interested in each of these drives.</summary>
+    public async Task<ILookup<int, int>> DeclinedIdsAsync(IReadOnlyCollection<int> driveIds) =>
+        (await db.DriveResponses.Where(r => driveIds.Contains(r.DriveId) && r.DeclinedAt != null)
+            .Select(r => new { r.DriveId, r.StudentId }).ToListAsync()).ToLookup(r => r.DriveId, r => r.StudentId);
+
     public Task<List<DriveResponse>> ResponsesForDriveAsync(int driveId) =>
         db.DriveResponses.Where(r => r.DriveId == driveId).AsNoTracking().ToListAsync();
 

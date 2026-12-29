@@ -3,25 +3,25 @@
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
     <div class="stack">
         <div class="filters">
-            <label class="select-inline">Stage <select @bind="_stage">@foreach (var s in Drive.Stages) { <option value="@s.Id">@s.Name</option> }</select></label>
+            <label class="select-inline">Stage <select @bind="_stage" @bind:after="FindWaiting">@foreach (var s in Drive.Stages) { <option value="@s.Id">@s.Name</option> }</select></label>
             <span class="grow"></span>
             @if (_slots.Count > 0) { <button type="button" class="btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"drives/{Drive.Id}/interviews/export", "interviews.xlsx")))"><Icon Name="download" />Export</button> }
             @if (Running) { <button type="button" class="btn btn-primary" @onclick="Open"><Icon Name="plus" />Add times</button> }
         </div>
-        @if (Shown.Any() || Waiting.Any())
+        @if (Shown.Any() || _waiting.Count > 0)
         {
             <div class="stats">
                 <div class="stat"><b>@Shown.Count(s => s.RegistrationId != null)</b><span>booked</span></div>
                 <div class="stat"><b>@Free.Count()</b><span>free times left</span></div>
-                <div class="stat @(Waiting.Any() ? "stat-call" : "")"><b>@Waiting.Count()</b><span>shortlisted without a time</span></div>
+                <div class="stat @(_waiting.Count > 0 ? "stat-call" : "")"><b>@_waiting.Count</b><span>shortlisted without a time</span></div>
             </div>
         }
-        @if (Running && Shown.Any() && Waiting.Count() > Free.Count()) { <p class="note"><Icon Name="alert" />There are fewer free times than candidates waiting. Add @Fmt.Plural(Waiting.Count() - Free.Count(), "more time", "more times").</p> }
-        @if (Running && Waiting.Any() && Shown.Any())
+        @if (Running && Shown.Any() && _waiting.Count > Free.Count()) { <p class="note"><Icon Name="alert" />There are fewer free times than candidates waiting. Add @Fmt.Plural(_waiting.Count - Free.Count(), "more time", "more times").</p> }
+        @if (Running && _waiting.Count > 0 && Shown.Any())
         {
             <section class="card">
-                <div class="section-head"><div><h2>Waiting to choose</h2><p class="muted">@string.Join(", ", Waiting.Take(12).Select(w => w.FullName))@(Waiting.Count() > 12 ? $" and {Waiting.Count() - 12} more" : "")</p></div>
-                    @if (Free.Any()) { <button type="button" class="btn" disabled="@Busy" @onclick="Remind"><Icon Name="bell" />Remind @Fmt.Plural(Waiting.Count(), "candidate")</button> }</div>
+                <div class="section-head"><div><h2>Waiting to choose</h2><p class="muted">@string.Join(", ", _waiting.Take(12).Select(w => w.FullName))@(_waiting.Count > 12 ? $" and {_waiting.Count - 12} more" : "")</p></div>
+                    @if (Free.Any()) { <button type="button" class="btn" disabled="@Busy" @onclick="Remind"><Icon Name="bell" />Remind @Fmt.Plural(_waiting.Count, "candidate")</button> }</div>
             </section>
         }
         @if (!Shown.Any()) { <Empty Icon="clock" Title="No interview times for this stage" Text="@(Running ? "Add times, and shortlisted candidates choose one each." : "Times can be added while a drive is open or closed for registration.")" /> }
@@ -40,11 +40,9 @@
                                 <td>
                                     @if (s.StudentName != null) { <strong>@s.StudentName</strong> <span class="muted">@s.RollNumber</span> }
                                     else if (!Running || s.StartsAt <= DateTime.UtcNow) { <span class="muted">Not used</span> }
-                                    else if (Waiting.Any())
+                                    else if (_waiting.Count > 0)
                                     {
-                                        <select aria-label="@($"Assign a candidate to {Fmt.When(s.StartsAt)}, {s.Place}")" disabled="@Busy" value="" @onchange="e => Assign(s, e.Value?.ToString())">
-                                            <option value="">Free. Assign…</option>@foreach (var w in Waiting) { <option value="@w.RegistrationId">@w.FullName (@w.RollNumber)</option> }
-                                        </select>
+                                        <button type="button" class="btn btn-sm" aria-label="@($"Assign a candidate to {Fmt.When(s.StartsAt)}, {s.Place}")" disabled="@Busy" @onclick="() => (_search, _assign) = (string.Empty, s)">Assign</button> <span class="muted">Free</span>
                                     }
                                     else { <span class="muted">Free</span> }
                                 </td>
@@ -62,6 +60,18 @@
 </AsyncView>
 @if (_free != null) { <Confirm Title="Free up this time?" Message="@($"{_free.StudentName} will be told to choose another time.")" Action="Free up" Danger Busy="Busy" OnConfirm="FreeUp" OnCancel="() => _free = null" /> }
 @if (_delete != null) { <Confirm Title="Delete this interview time?" Message="@(_delete.StartsAt > DateTime.UtcNow ? $"{_delete.StudentName} will be told it was removed." : "The record of this interview time will be removed.")" Action="Delete" Danger Busy="Busy" OnConfirm="() => Delete(_delete)" OnCancel="() => _delete = null" /> }
+@if (_assign != null)
+{
+    <Modal Title="Assign a candidate" OnClose="() => _assign = null">
+        <p class="muted">@Fmt.When(_assign.StartsAt), <Place Value="@_assign.Place" /></p>
+        <div class="field mt"><label for="s-find">Find by name or roll number</label><input id="s-find" type="search" @bind="_search" @bind:event="oninput" /></div>
+        <ul class="assign-list mt">
+            @foreach (var w in Matches.Take(30)) { <li @key="w.RegistrationId"><button type="button" disabled="@Busy" @onclick="() => Assign(w)"><strong>@w.FullName</strong> <span class="muted">@w.RollNumber</span></button></li> }
+        </ul>
+        @if (Matches.Count() is var n && n != 0 && n <= 30) { }
+        else { <p class="muted mt">@(n == 0 ? "No waiting candidate matches." : $"{n - 30} more. Type to narrow the list.")</p> }
+    </Modal>
+}
 @if (_form != null)
 {
     <Modal Title="Add interview times" Wide OnClose="() => _form = null">
@@ -84,7 +94,9 @@
     [Parameter, EditorRequired] public DriveDetailDto Drive { get; set; } = null!;
     [Parameter, EditorRequired] public List<CandidateDto> Candidates { get; set; } = [];
     private List<InterviewSlotDto> _slots = [];
-    private InterviewSlotDto? _free, _delete;
+    private List<CandidateDto> _waiting = [];
+    private InterviewSlotDto? _free, _delete, _assign;
+    private string _search = "";
     private SlotBatchForm? _form;
     private string? _error;
     private int _stage;
@@ -92,7 +104,7 @@
     private bool Running => Drive.Status is DriveStatus.Open or DriveStatus.Closed;
     private IEnumerable<InterviewSlotDto> Shown => _slots.Where(s => s.StageId == _stage);
     private IEnumerable<InterviewSlotDto> Free => Shown.Where(s => s.RegistrationId == null && s.StartsAt > DateTime.UtcNow);
-    private IEnumerable<CandidateDto> Waiting => Candidates.Where(c => c.Status == RegistrationStatus.InProgress && c.CurrentStageId == _stage && c.CurrentOutcome == StageOutcome.Shortlisted && _slots.All(s => s.StageId != _stage || s.RegistrationId != c.RegistrationId));
+    private IEnumerable<CandidateDto> Matches => _waiting.Where(w => _search == "" || w.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase) || w.RollNumber.Contains(_search, StringComparison.OrdinalIgnoreCase));
 
     private string? Preview
     {
@@ -112,7 +124,15 @@
         return Fetch();
     }
     private Task Fetch() => Load(Refresh);
-    private async Task Refresh() => _slots = await Api.Get<List<InterviewSlotDto>>($"drives/{Drive.Id}/interviews");
+    private async Task Refresh() { _slots = await Api.Get<List<InterviewSlotDto>>($"drives/{Drive.Id}/interviews"); FindWaiting(); }
+    protected override void OnParametersSet() => FindWaiting();
+
+    /// <summary>Shortlisted at this stage without a time. Worked out once per change, as there can be a thousand candidates.</summary>
+    private void FindWaiting()
+    {
+        var booked = Shown.Select(s => s.RegistrationId).ToHashSet();
+        _waiting = Candidates.Where(c => c.Status == RegistrationStatus.InProgress && c.CurrentStageId == _stage && c.CurrentOutcome == StageOutcome.Shortlisted && !booked.Contains(c.RegistrationId)).ToList();
+    }
 
     private void Open() => (_error, _form) = (null, new SlotBatchForm { StageId = _stage, StartsAt = Drive.Stages.FirstOrDefault(s => s.Id == _stage)?.ScheduledAt is { } at && at > DateTime.UtcNow ? at : null });
     private Task Create() => Run(async () =>
@@ -128,12 +148,14 @@
     });
     private Task Remind() => Run(async () => Toasts.Success($"Reminder sent to {Fmt.Plural((await Api.Post<CountDto>($"drives/{Drive.Id}/interviews/remind?stageId={_stage}")).Count, "candidate")}."));
 
-    private async Task Assign(InterviewSlotDto s, string? registration)
+    private Task Assign(CandidateDto c) => Run(async () =>
     {
-        if (!int.TryParse(registration, out var id)) return;
-        await Run(() => Api.Post($"drives/{Drive.Id}/interviews/{s.Id}/assign", new AssignSlotRequest { RegistrationId = id }), "Candidate assigned and told.");
-        await Run(Refresh);
-    }
+        var slot = _assign!;
+        _assign = null;
+        try { await Api.Post($"drives/{Drive.Id}/interviews/{slot.Id}/assign", new AssignSlotRequest { RegistrationId = c.RegistrationId }); }
+        catch { await Refresh(); throw; } // Someone else may have taken the time, so show it as it is now.
+        await Refresh();
+    }, $"{c.FullName} assigned and told.");
     private Task FreeUp() => Run(async () => { await Api.Post($"drives/{Drive.Id}/interviews/{_free!.Id}/assign", new AssignSlotRequest()); _free = null; await Refresh(); }, "Time is free again.");
 
     private Task AskDelete(InterviewSlotDto s)

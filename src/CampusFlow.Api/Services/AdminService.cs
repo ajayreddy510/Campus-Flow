@@ -107,7 +107,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
             {
                 if (form.Phone == null) form.Phone = owner.Student!.Phone;
                 Assign(owner, form);
-                db.ChangeTracker.DetectChanges();
+                // Entry() compares this one record with what was loaded.
                 var changed = db.Entry(owner).State == EntityState.Modified || db.Entry(owner.Student!).State == EntityState.Modified;
                 if (changed) updated++; else unchanged++;
                 report.Add(new(row.Number, key, form.FullName, changed ? "Update details" : "No change", true, null));
@@ -118,7 +118,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
         {
             db.Users.AddRange(created);
             await db.SaveChangesAsync();
-            foreach (var user in created) await auth.SendLinkAsync(user);
+            await auth.EmailActivationLinksAsync(created);
         }
         var valid = report.Count(r => r.Ok);
         return new(commit, rows.Count, valid, rows.Count - valid, created.Count, updated, unchanged, report);

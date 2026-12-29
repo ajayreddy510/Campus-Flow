@@ -57,9 +57,9 @@
                 </div>
             }
             <div class="table-wrap card flush"><table class="table">
-                <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked="@(Pickable.Any() && Pickable.All(c => _picked.Contains(c.RegistrationId)))" @onchange="PickAll" /></th><th>Candidate</th><th>Department</th><th>CGPA</th><th>Status</th><th>Current stage</th><th>Resume</th></tr></thead>
+                <thead><tr><th><input type="checkbox" aria-label="@($"Select all {Pickable.Count()} matching candidates")" title="@($"Select all {Pickable.Count()} matching candidates")" checked="@(Pickable.Any() && Pickable.All(c => _picked.Contains(c.RegistrationId)))" @onchange="PickAll" /></th><th>Candidate</th><th>Department</th><th>CGPA</th><th>Status</th><th>Current stage</th><th>Resume</th></tr></thead>
                 <tbody>
-                    @foreach (var c in Shown)
+                    @foreach (var c in Shown.Take(_rows))
                     {
                         <tr @key="c.RegistrationId">
                             <td>@if (c.Status != RegistrationStatus.Withdrawn) { <input type="checkbox" aria-label="@($"Select {c.FullName}")" checked="@_picked.Contains(c.RegistrationId)" @onchange="() => Pick(c.RegistrationId)" /> }</td>
@@ -70,6 +70,7 @@
                     }
                 </tbody>
             </table></div>
+            <ShowMore Total="Shown.Count()" @bind-Limit="_rows" />
         }
     }
     else if (_tab == "interviews") { <InterviewSchedule Drive="_d" Candidates="_candidates" /> }
@@ -88,13 +89,14 @@
             else
             {
                 <div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Seen the drive</th></tr></thead>
-                    <tbody>@foreach (var w in _a.Waiting) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.Seen ? "Yes" : "Not yet")</td></tr> }</tbody></table></div>
+                    <tbody>@foreach (var w in _a.Waiting.Take(_waitingRows)) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.Seen ? "Yes" : "Not yet")</td></tr> }</tbody></table></div>
+                <ShowMore Total="_a.Waiting.Count" @bind-Limit="_waitingRows" />
             }
         </section>
         @if (_a.DeclinedStudents.Count > 0)
         {
             <section class="card"><h2>Not interested</h2><div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Reason</th></tr></thead>
-                <tbody>@foreach (var w in _a.DeclinedStudents) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.DeclineReason ?? "Not given")</td></tr> }</tbody></table></div></section>
+                <tbody>@foreach (var w in _a.DeclinedStudents.Take(_declinedRows)) { <tr><td>@w.FullName <span class="muted">@w.RollNumber</span></td><td>@w.Department</td><td>@(w.DeclineReason ?? "Not given")</td></tr> }</tbody></table></div><ShowMore Total="_a.DeclinedStudents.Count" @bind-Limit="_declinedRows" /></section>
         }
     }
     else if (_tab == "import")
@@ -143,6 +145,7 @@
     private readonly StageUpdateRequest _stage = new();
     private string _tab = "candidates", _search = "", _filter = "";
     private string? _dialog;
+    private int _rows = ShowMore.Step, _waitingRows = ShowMore.Step, _declinedRows = ShowMore.Step;
     private bool _addMissing, _notify = true;
 
     private IEnumerable<CandidateDto> Shown => _candidates.Where(c => (_filter == "" || c.Status.ToString() == _filter) && $"{c.FullName} {c.RollNumber}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));

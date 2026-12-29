@@ -14,12 +14,14 @@
     else
     {
         <div class="table-wrap card flush"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Score</th><th>Result</th><th>Left the page</th><th>Submitted</th></tr></thead>
-            <tbody>@foreach (var x in _r.Rows) { <tr><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td class="nowrap">@Fmt.Num(x.Score) / @Fmt.Num(x.MaxScore)</td><td>@if (x.SubmittedAt == null) { <Pill Tone="warn">In progress</Pill> } else { <Pill Tone="@(x.Passed ? "good" : "bad")">@(x.Passed ? "Pass" : "Fail")</Pill> }</td><td>@(x.FocusLosses == 0 ? "Never" : Fmt.Plural(x.FocusLosses, "time"))</td><td class="nowrap">@(x.SubmittedAt == null ? "–" : Fmt.When(x.SubmittedAt))</td></tr> }</tbody></table></div>
+            <tbody>@foreach (var x in _r.Rows.Take(_rows)) { <tr><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td class="nowrap">@Fmt.Num(x.Score) / @Fmt.Num(x.MaxScore)</td><td>@if (x.SubmittedAt == null) { <Pill Tone="warn">In progress</Pill> } else { <Pill Tone="@(x.Passed ? "good" : "bad")">@(x.Passed ? "Pass" : "Fail")</Pill> }</td><td>@(x.FocusLosses == 0 ? "Never" : Fmt.Plural(x.FocusLosses, "time"))</td><td class="nowrap">@(x.SubmittedAt == null ? "–" : Fmt.When(x.SubmittedAt))</td></tr> }</tbody></table></div>
+        <ShowMore Total="_r.Rows.Count" @bind-Limit="_rows" />
     }
 </AsyncView>
 @code {
     [Parameter] public int Id { get; set; }
     private AssessmentReportDto? _r;
+    private int _rows = ShowMore.Step;
     protected override Task OnInitializedAsync() => Fetch();
     private Task Fetch() => Load(async () => _r = await Api.Get<AssessmentReportDto>($"assessments/{Id}/report"));
 }

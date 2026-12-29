@@ -40,10 +40,15 @@ public class NotificationService(AppDbContext db, AppOptions options, OutboxSign
     public async Task<bool> EmailAsync(User user, string subject, string body, string link)
     {
         if (!options.EmailConfigured) return false;
-        db.Outbox.Add(new OutboxMessage { Channel = OutboxChannel.Email, UserId = user.Id, ToEmail = user.Email, Title = subject, Body = body, Link = link });
+        await EmailManyAsync([(user, subject, body, link)]);
+        return true;
+    }
+
+    public async Task EmailManyAsync(List<(User User, string Subject, string Body, string Link)> mail)
+    {
+        db.Outbox.AddRange(mail.Select(m => new OutboxMessage { Channel = OutboxChannel.Email, UserId = m.User.Id, ToEmail = m.User.Email, Title = m.Subject, Body = m.Body, Link = m.Link }));
         await db.SaveChangesAsync();
         signal.Wake();
-        return true;
     }
 
     public async Task<NotificationListDto> ListAsync(int userId, int take)

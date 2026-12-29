@@ -26,6 +26,15 @@ public class DriveRegistrationRepository(AppDbContext db)
     public Task<int> CountAsync(int driveId) =>
         db.Registrations.CountAsync(r => r.DriveId == driveId && r.Status != RegistrationStatus.Withdrawn);
 
+    /// <summary>Who has a live registration on each of these drives.</summary>
+    public async Task<ILookup<int, int>> StudentIdsAsync(IReadOnlyCollection<int> driveIds) =>
+        (await db.Registrations.Where(r => driveIds.Contains(r.DriveId) && r.Status != RegistrationStatus.Withdrawn)
+            .Select(r => new { r.DriveId, r.StudentId }).ToListAsync()).ToLookup(r => r.DriveId, r => r.StudentId);
+
+    public Task<Dictionary<int, int>> SelectedCountsAsync(IReadOnlyCollection<int> driveIds) =>
+        db.Registrations.Where(r => driveIds.Contains(r.DriveId) && r.Status == RegistrationStatus.Selected)
+            .GroupBy(r => r.DriveId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
+
     public Task<bool> StageInUseAsync(int stageId) => db.Registrations.AnyAsync(r => r.CurrentStageId == stageId);
 
     public void Add(DriveRegistration registration) => db.Registrations.Add(registration);

@@ -11,12 +11,12 @@ namespace CampusFlow.Api.Controllers;
 public class AuthController(AuthService auth) : ControllerBase
 {
     [HttpPost("login")] public Task<AuthResponse> Login(LoginRequest req) => auth.LoginAsync(req);
-    [HttpPost("refresh"), DisableRateLimiting] public Task<AuthResponse> Refresh(RefreshRequest req) => auth.RefreshAsync(req.RefreshToken);
-    [HttpPost("logout"), DisableRateLimiting] public Task Logout(RefreshRequest req) => auth.LogoutAsync(req.RefreshToken);
+    [HttpPost("refresh"), EnableRateLimiting("unlimited")] public Task<AuthResponse> Refresh(RefreshRequest req) => auth.RefreshAsync(req.RefreshToken);
+    [HttpPost("logout"), EnableRateLimiting("unlimited")] public Task Logout(RefreshRequest req) => auth.LogoutAsync(req.RefreshToken);
     [HttpGet("link")] public Task<TokenInfoDto> Link([FromQuery] string token) => auth.InspectLinkAsync(token);
     [HttpPost("set-password")] public Task<AuthResponse> SetPassword(SetPasswordRequest req) => auth.SetPasswordAsync(req);
 
-    [HttpPost("forgot-password")]
+    [HttpPost("forgot-password"), EnableRateLimiting("reset-link")]
     public async Task<MessageResponse> ForgotPassword(ForgotPasswordRequest req)
     {
         await auth.ForgotPasswordAsync(req.Email);

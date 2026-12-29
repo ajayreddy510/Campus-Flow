@@ -35,10 +35,6 @@ public class AnalyticsRepository(AppDbContext db)
         await db.Registrations.Where(r => year == null || r.Student.GraduationYear == year)
             .GroupBy(r => r.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
 
-    public async Task<Dictionary<int, int>> SelectedByDriveAsync() =>
-        await db.Registrations.Where(r => r.Status == RegistrationStatus.Selected)
-            .GroupBy(r => r.DriveId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
-
     public async Task<List<LabelValue>> AssessmentParticipationAsync(int? year) =>
         (await db.Assessments.Where(a => a.Status != AssessmentStatus.Draft).OrderByDescending(a => a.CreatedAt).Take(6)
             .Select(a => new { a.Title, Count = a.Attempts.Where(t => year == null || t.Student.GraduationYear == year).Select(t => t.StudentId).Distinct().Count() })

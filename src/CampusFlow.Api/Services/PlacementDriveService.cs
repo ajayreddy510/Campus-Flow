@@ -264,7 +264,7 @@ public class PlacementDriveService(
     public async Task<List<StudentProfile>> EligibleStudentsAsync(PlacementDrive d)
     {
         var placed = await users.PlacedStudentIdsAsync(d.Id);
-        return (await users.ActiveStudentsAsync()).Where(s => EligibilityEvaluator.Evaluate(d, s, placed.Contains(s.UserId)).Eligible).ToList();
+        return (await users.ActiveStudentsAsync()).Where(s => EligibilityEvaluator.IsEligible(d, s, placed.Contains(s.UserId))).ToList();
     }
 
     public async Task<AssuranceDto> AssuranceAsync(int id)
@@ -272,7 +272,7 @@ public class PlacementDriveService(
         var d = await RequireAsync(id);
         var eligible = await EligibleStudentsAsync(d);
         var responses = (await drives.ResponsesForDriveAsync(id)).ToDictionary(r => r.StudentId);
-        var registered = (await registrations.ForDriveAsync(id)).Where(r => r.Status != RegistrationStatus.Withdrawn).Select(r => r.StudentId).ToHashSet();
+        var registered = (await registrations.StudentIdsAsync([id]))[id].ToHashSet();
 
         var rows = eligible.OrderBy(s => s.RollNumber).Select(s =>
         {
@@ -282,6 +282,21 @@ public class PlacementDriveService(
         var waiting = rows.Where(r => !r.Registered && !r.Declined).Select(r => r.Dto).ToList();
         var declined = rows.Where(r => !r.Registered && r.Declined).Select(r => r.Dto).ToList();
         return new(rows.Count, rows.Count(r => r.Dto.Seen || r.Registered), rows.Count(r => r.Registered), declined.Count, waiting.Count, d.LastReminderAt, waiting, declined);
+    }
+
+    /// <summary>The assurance counts alone, for several drives, reading the students once.</summary>
+    public async Task<List<DriveProgressDto>> ProgressAsync(List<PlacementDrive> list)
+    {
+        var ids = list.Select(d => d.Id).ToList();
+        var (students, offers) = (await users.EligibilityProfilesAsync(), await users.OfferDrivesAsync());
+        var (registered, declined) = (await registrations.StudentIdsAsync(ids), await drives.DeclinedIdsAsync(ids));
+        var selected = await registrations.SelectedCountsAsync(ids);
+        return list.Select(d =>
+        {
+            var responded = registered[d.Id].Concat(declined[d.Id]).ToHashSet();
+            var eligible = students.Where(s => EligibilityEvaluator.IsEligible(d, s, offers[s.UserId].Any(o => o != d.Id))).ToList();
+            return new DriveProgressDto(d.Id, d.DisplayName, d.Status, d.RegistrationDeadline, eligible.Count, eligible.Count(s => responded.Contains(s.UserId)), registered[d.Id].Count(), selected.GetValueOrDefault(d.Id));
+        }).ToList();
     }
 
     public async Task<int> RemindAsync(int id)

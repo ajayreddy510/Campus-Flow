@@ -1,0 +1,11 @@
+@* Long tables show their first rows, and more on request, so pages stay quick on a phone. *@
+@if (Total > Limit)
+{
+    <div class="actions mt"><button type="button" class="btn" @onclick="() => LimitChanged.InvokeAsync(Limit + Step)">Show @Math.Min(Step, Total - Limit) more</button><span class="muted">Showing @Limit of @Total</span></div>
+}
+@code {
+    public const int Step = 100;
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter, EditorRequired] public int Limit { get; set; }
+    [Parameter] public EventCallback<int> LimitChanged { get; set; }
+}

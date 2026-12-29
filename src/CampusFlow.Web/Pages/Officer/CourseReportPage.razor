@@ -18,12 +18,14 @@
         <div class="filters"><label class="search"><Icon Name="search" /><span class="sr-only">Search students</span><input type="search" placeholder="Name or roll number" @bind="_search" @bind:event="oninput" /></label>
             <label class="select-inline">Show <select @bind="_show"><option value="">Everyone</option><option>Not started</option><option>In progress</option><option>Completed</option></select></label></div>
         <div class="table-wrap card flush"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Status</th><th>Lessons</th>@if (_r.TestTitle != null) { <th>@_r.TestTitle</th> }<th>Last activity</th></tr></thead>
-            <tbody>@foreach (var x in Shown) { <tr @key="x.StudentId"><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td><Pill Tone="@(x.Completed ? "good" : x.LastActivity == null ? "warn" : "info")">@State(x)</Pill></td><td class="nowrap">@x.LessonsDone of @_r.LessonCount</td>@if (_r.TestTitle != null) { <td>@(x.TestPercent == null ? "Not taken" : $"{Fmt.Num(x.TestPercent.Value)}%")</td> }<td class="nowrap">@(x.LastActivity == null ? "–" : Fmt.Ago(x.LastActivity.Value))</td></tr> }</tbody></table></div>
+            <tbody>@foreach (var x in Shown.Take(_rows)) { <tr @key="x.StudentId"><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td><Pill Tone="@(x.Completed ? "good" : x.LastActivity == null ? "warn" : "info")">@State(x)</Pill></td><td class="nowrap">@x.LessonsDone of @_r.LessonCount</td>@if (_r.TestTitle != null) { <td>@(x.TestPercent == null ? "Not taken" : $"{Fmt.Num(x.TestPercent.Value)}%")</td> }<td class="nowrap">@(x.LastActivity == null ? "–" : Fmt.Ago(x.LastActivity.Value))</td></tr> }</tbody></table></div>
+        <ShowMore Total="Shown.Count()" @bind-Limit="_rows" />
     }
 </AsyncView>
 @code {
     [Parameter] public int Id { get; set; }
     private CourseReportDto? _r;
+    private int _rows = ShowMore.Step;
     private string _search = "", _show = "";
     private static string State(LearnerRow x) => x.Completed ? "Completed" : x.LastActivity == null ? "Not started" : "In progress";
     private IEnumerable<LearnerRow> Shown => _r!.Rows.Where(x => (_show == "" || State(x) == _show) && $"{x.FullName} {x.RollNumber}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));

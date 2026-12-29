@@ -96,6 +96,7 @@ In Render, set `FRONTEND_URL` to the exact Vercel address, such as `https://camp
 | `ALLOWED_ORIGINS` | Extra website addresses, separated by commas |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin, created when no admin exists |
 | `SEED_DEMO_DATA`, `DEMO_PASSWORD` | Adds sample data to an empty database. Use `false` for a real college. |
+| `AUTH_RATE_LIMIT` | Sign-in requests allowed per minute from one internet address (default 600, as a campus often shares one) |
 | `COLLEGE_NAME`, `CAMPUS_TIMEZONE` | Sender name, and the time zone in messages (default `Asia/Kolkata`) |
 | `EMAIL_FROM` | Sender address. Email stays off until this and one option below are set. |
 | `BREVO_API_KEY` | Sends through Brevo's web API. Best on Render's free plan, which blocks SMTP ports. |
@@ -106,6 +107,8 @@ Without email, everything still works: staff copy activation and reset links fro
 
 ### Free plan limits
 
+- Tested with 3,000 students and 40,000 registrations inside the free plan's memory. The free processor is the limit: 100 students signing in at the same moment all get in, but the last waits over a minute. With half a processor it is about 12 seconds.
+- Email providers cap daily messages on free plans. Importing students or opening a drive sends one email per student, so check the cap first.
 - Render's free service sleeps when idle. The first request after that can take about a minute, and the site says so while it waits.
 - Reminders, automatic closing and message delivery pause while the service sleeps and catch up when it wakes.
 - Render deletes free databases after a limited period. Use a paid plan or another PostgreSQL host for real data.

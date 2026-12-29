@@ -606,6 +606,74 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.Offer", b =>
+                {
+                    b.Property<int>("RegistrationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeclineReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("JoiningDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LetterName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("PackageLpa")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("ReminderSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("RespondBy")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<double?>("StipendMonthly")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("RegistrationId");
+
+                    b.HasIndex("Status", "RespondBy");
+
+                    b.ToTable("Offers");
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.OfferLetter", b =>
+                {
+                    b.Property<int>("RegistrationId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("RegistrationId");
+
+                    b.ToTable("OfferLetters");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.OutboxMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -1259,6 +1327,26 @@ namespace CampusFlow.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.Offer", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.DriveRegistration", "Registration")
+                        .WithOne("Offer")
+                        .HasForeignKey("CampusFlow.Api.Models.Offer", "RegistrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Registration");
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.OfferLetter", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.Offer", null)
+                        .WithOne()
+                        .HasForeignKey("CampusFlow.Api.Models.OfferLetter", "RegistrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.PushSubscriptionRecord", b =>
                 {
                     b.HasOne("CampusFlow.Api.Models.User", null)
@@ -1348,6 +1436,8 @@ namespace CampusFlow.Api.Data.Migrations
             modelBuilder.Entity("CampusFlow.Api.Models.DriveRegistration", b =>
                 {
                     b.Navigation("History");
+
+                    b.Navigation("Offer");
                 });
 
             modelBuilder.Entity("CampusFlow.Api.Models.InterviewSession", b =>

@@ -8,14 +8,14 @@ namespace CampusFlow.Api.Repositories;
 public class DriveRegistrationRepository(AppDbContext db)
 {
     public Task<DriveRegistration?> FindAsync(int driveId, int studentId) =>
-        db.Registrations.Include(r => r.History.OrderBy(h => h.At)).FirstOrDefaultAsync(r => r.DriveId == driveId && r.StudentId == studentId);
+        db.Registrations.Include(r => r.Offer).Include(r => r.History.OrderBy(h => h.At)).FirstOrDefaultAsync(r => r.DriveId == driveId && r.StudentId == studentId);
 
     public Task<List<DriveRegistration>> ForDriveAsync(int driveId) =>
-        db.Registrations.Include(r => r.Student).ThenInclude(s => s.User).Include(r => r.CurrentStage)
+        db.Registrations.Include(r => r.Student).ThenInclude(s => s.User).Include(r => r.CurrentStage).Include(r => r.Offer)
             .Where(r => r.DriveId == driveId).OrderBy(r => r.Student.RollNumber).ToListAsync();
 
     public Task<List<DriveRegistration>> ForStudentAsync(int studentId) =>
-        db.Registrations.Include(r => r.Drive).ThenInclude(d => d.Stages.OrderBy(s => s.Order)).Include(r => r.History.OrderBy(h => h.At))
+        db.Registrations.Include(r => r.Drive).ThenInclude(d => d.Stages.OrderBy(s => s.Order)).Include(r => r.History.OrderBy(h => h.At)).Include(r => r.Offer)
             .Where(r => r.StudentId == studentId).OrderByDescending(r => r.RegisteredAt).AsSplitQuery().AsNoTracking().ToListAsync();
 
     /// <summary>Counts live registrations per drive; withdrawn ones are ignored.</summary>

@@ -16,6 +16,7 @@
     </div>
     <div class="columns drive-cols">
         <div class="stack">
+            @if (_offer != null) { <OfferCard Item="_offer" OnChanged="Refresh" /> }
             @if (mine?.CurrentOutcome == StageOutcome.Shortlisted) { <InterviewPicker DriveId="Id" OnChanged="Refresh" /> }
             <dl class="facts">
                 <div><dt>Package</dt><dd>@Fmt.Pay(f.PackageLpa, f.StipendMonthly)</dd></div>
@@ -44,8 +45,9 @@
             <section class="card action-card">
                 @if (mine != null)
                 {
-                    <h2>@(mine.Status == RegistrationStatus.Selected ? "You are selected" : mine.Status == RegistrationStatus.Rejected ? "Not selected this time" : "You are registered")</h2>
+                    <h2>@(mine.Offer == OfferStatus.Declined ? "You declined this offer" : mine.Offer == OfferStatus.Withdrawn ? "Offer withdrawn" : mine.Offer == OfferStatus.Accepted ? "You accepted this offer" : mine.Status == RegistrationStatus.Selected ? "You are selected" : mine.Status == RegistrationStatus.Rejected ? "Not selected this time" : "You are registered")</h2>
                     <p class="muted">Registered on @Fmt.Day(mine.RegisteredAt)</p>
+                    @if (mine.Status == RegistrationStatus.Selected && _offer == null) { <p class="muted">Your offer will appear here once the placement office sends it.</p> }
                     @if (mine.Status == RegistrationStatus.Registered && _d.AcceptingRegistrations) { <button type="button" class="btn" @onclick="@(() => _dialog = "withdraw")">Withdraw registration</button> }
                 }
                 else if (_d.AcceptingRegistrations && _d.Eligibility!.Eligible)
@@ -88,7 +90,12 @@
 
     protected override Task OnParametersSetAsync() => _d?.Id == Id ? Task.CompletedTask : Fetch();
     private Task Fetch() => Load(Refresh);
-    private async Task Refresh() => _d = await Api.Get<DriveDetailDto>($"drives/{Id}");
+    private MyOfferDto? _offer;
+    private async Task Refresh()
+    {
+        _d = await Api.Get<DriveDetailDto>($"drives/{Id}");
+        _offer = _d.MyRegistration?.Offer == null ? null : (await Api.Get<List<MyOfferDto>>("offers/mine")).FirstOrDefault(o => o.DriveId == Id);
+    }
     private Task Register() => Run(async () => { await Api.Post($"drives/{Id}/register"); await Refresh(); }, "You are registered.");
     private Task Withdraw() => Run(async () => { await Api.Post($"drives/{Id}/withdraw"); _dialog = null; await Refresh(); }, "Registration withdrawn.");
     private Task Decline() => Run(async () => { await Api.Post($"drives/{Id}/decline", new DeclineRequest { Reason = _reason }); _dialog = null; await Refresh(); }, "Marked as not interested.");

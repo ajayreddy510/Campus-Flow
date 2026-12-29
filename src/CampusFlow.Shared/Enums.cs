@@ -11,6 +11,8 @@ public enum RegistrationStatus { Registered, InProgress, Selected, Rejected, Wit
 /// <summary>Result recorded for a candidate at one recruitment stage.</summary>
 public enum StageOutcome { Shortlisted, Cleared, Selected, Rejected, Absent }
 
+public enum OfferStatus { Offered, Accepted, Declined, Withdrawn }
+
 public enum AssessmentStatus { Draft, Published, Closed }
 
 public enum QuestionType { SingleChoice, MultipleChoice, TrueFalse, Numeric, ShortText }

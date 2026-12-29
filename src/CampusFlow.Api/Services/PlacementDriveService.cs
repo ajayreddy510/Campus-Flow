@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusFlow.Api.Services;
 
 public class PlacementDriveService(
-    AppDbContext db, DriveRepository drives, DriveRegistrationRepository registrations, UserRepository users, InterviewSlotRepository slots,
+    AppDbContext db, DriveRepository drives, DriveRegistrationRepository registrations, UserRepository users, InterviewSlotRepository slots, OfferRepository offerRepo,
     NotificationService notifications, AppOptions options)
 {
     // ---------- Browsing ----------
@@ -22,9 +22,10 @@ public class PlacementDriveService(
     public async Task<List<DriveSummaryDto>> ListForStudentAsync(int studentId)
     {
         var student = await RequireStudentAsync(studentId);
-        var mine = (await registrations.ForStudentAsync(studentId)).ToDictionary(r => r.DriveId, r => r.Status);
+        var all = await registrations.ForStudentAsync(studentId);
+        var mine = all.ToDictionary(r => r.DriveId, r => r.Status);
         var responses = (await drives.ResponsesForStudentAsync(studentId)).ToDictionary(r => r.DriveId);
-        var offers = mine.Where(m => m.Value == RegistrationStatus.Selected).Select(m => m.Key).ToList();
+        var offers = all.Where(DriveRegistration.HoldsOffer.Compile()).Select(r => r.DriveId).ToList();
         return (await drives.ListAsync(includeDrafts: false)).Select(d => Summary(d, 0) with
         {
             Eligible = EligibilityEvaluator.Evaluate(d, student, offers.Any(o => o != d.Id)).Eligible,
@@ -163,6 +164,7 @@ public class PlacementDriveService(
             if (d.RegistrationDeadline <= DateTime.UtcNow) throw ApiException.BadRequest("Set a future registration deadline before opening the drive.");
             if (d.Stages.Count == 0) throw ApiException.BadRequest("Add at least one selection stage before opening the drive.");
         }
+        if (next == DriveStatus.Cancelled && await offerRepo.AnyLiveAsync(id)) throw ApiException.Conflict("Students hold offers from this drive. Withdraw them before cancelling it.");
         var firstPublish = next == DriveStatus.Open && d.PublishedAt == null;
         d.Status = next;
         if (firstPublish) d.PublishedAt = DateTime.UtcNow;
@@ -212,6 +214,7 @@ public class PlacementDriveService(
         var stage = d.Stages.FirstOrDefault(s => s.Id == req.StageId) ?? throw ApiException.NotFound("Stage");
         var selected = (await registrations.ForDriveAsync(id)).Where(r => req.RegistrationIds.Contains(r.Id) && r.Status != RegistrationStatus.Withdrawn).ToList();
         if (selected.Count == 0) throw ApiException.BadRequest("Select at least one active candidate.");
+        if (selected.FirstOrDefault(r => r.Offer is { IsLive: true }) is { } held) throw ApiException.Conflict($"{held.Student.User.FullName} has an offer. Withdraw it before changing their result.");
         foreach (var r in selected) RecordStage(r, stage, req.Outcome, req.Note, officerId);
         await db.SaveChangesAsync();
         await slots.ReleaseStaleAsync(id, DateTime.UtcNow);
@@ -346,7 +349,7 @@ public class PlacementDriveService(
     private static List<StageDto> Stages(PlacementDrive d) => d.Stages.OrderBy(s => s.Order).Select(s => new StageDto(s.Id, s.Order, s.Name, s.ScheduledAt, s.Instructions)).ToList();
 
     private static MyRegistrationDto Mine(DriveRegistration r) => new(r.Id, r.Status, r.CurrentStageId, r.CurrentOutcome, r.RegisteredAt,
-        r.History.OrderBy(h => h.At).Select(h => new StageEventDto(h.StageName, h.Outcome, h.Note, h.At)).ToList());
+        r.History.OrderBy(h => h.At).Select(h => new StageEventDto(h.StageName, h.Outcome, h.Note, h.At)).ToList(), r.Offer?.Status);
 
     private static DriveDetailDto Detail(PlacementDrive d, int count, EligibilityResult? eligibility, MyRegistrationDto? mine, bool declined) => new(
         d.Id, d.Status, d.IsAccepting(DateTime.UtcNow),

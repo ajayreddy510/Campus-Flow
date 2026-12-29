@@ -1,0 +1,187 @@
+@using System.Text.RegularExpressions
+@inherits PageBase
+@* The officer's Offers tab for one drive. *@
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_rows.Count == 0) { <Empty Icon="star" Title="Nobody is selected yet" Text="Mark candidates as Selected on the Candidates tab, then make their offers here." /> }
+    else
+    {
+        <div class="stack">
+            <div class="stats">
+                <div class="stat @(Unoffered.Count > 0 ? "stat-call" : "")"><b>@Unoffered.Count</b><span>selected without an offer</span></div>
+                <div class="stat"><b>@Count(OfferStatus.Offered)</b><span>waiting for a reply</span></div>
+                <div class="stat"><b>@Count(OfferStatus.Accepted)</b><span>accepted</span></div>
+                <div class="stat"><b>@Count(OfferStatus.Declined)</b><span>declined</span></div>
+            </div>
+            @if (Late.Any()) { <p class="note"><Icon Name="alert" />@Fmt.Plural(Late.Count(), "student") did not reply in time. Edit the offer to give more time, or withdraw it.</p> }
+            <div class="filters">
+                @if (CanOffer && Unoffered.Count > 0) { <button type="button" class="btn btn-primary" @onclick="() => StartIssue(Unoffered)"><Icon Name="plus" />Make offers</button> }
+                @if (Open.Any()) { <button type="button" class="btn" disabled="@Busy" @onclick="Remind"><Icon Name="bell" />Remind @Fmt.Plural(Open.Count(), "student")</button> }
+                @if (_rows.Any(IsLive)) { <label class="btn file-btn"><Icon Name="upload" />Upload letters<InputFile OnChange="UploadLetters" multiple accept=".pdf,application/pdf" disabled="@Busy" /></label> }
+                <span class="grow"></span>
+                <button type="button" class="btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"offers/drive/{Drive.Id}/export", "offers.xlsx")))"><Icon Name="download" />Export</button>
+            </div>
+            @if (_rows.Any(IsLive)) { <p class="muted">To upload many letters at once, include each student's roll number in the file name. PDF, up to 2 MB each.</p> }
+            @if (_progress != null) { <p role="status">@_progress</p> }
+            @if (_unmatched.Count > 0) { <div class="note bad" role="alert"><Icon Name="alert" /><span>Not uploaded: @string.Join("; ", _unmatched)</span></div> }
+            <div class="table-wrap card flush"><table class="table">
+                <thead><tr><th>Candidate</th><th>Offer</th><th>Pay</th><th>Joining</th><th>Letter</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                    @foreach (var r in _rows)
+                    {
+                        <tr @key="r.RegistrationId">
+                            <td><strong>@r.FullName</strong><br /><span class="muted">@r.RollNumber · @r.Department</span></td>
+                            @if (r.Offer is { } o)
+                            {
+                                <td><Pill Tone="@Fmt.Tone(o.Status)">@(IsLate(r) ? "Not answered" : o.Status)</Pill><br /><small class="muted">@(o.Status == OfferStatus.Offered ? $"Reply by {Fmt.When(o.Terms.RespondBy)}" : o.DeclineReason ?? (o.RespondedAt == null ? "" : Fmt.Day(o.RespondedAt)))</small></td>
+                                <td>@Fmt.Pay(o.Terms.PackageLpa, o.Terms.StipendMonthly)</td>
+                                <td>@Fmt.Day(o.Terms.JoiningDate)</td>
+                                <td>
+                                    @if (o.LetterName != null)
+                                    {
+                                        <button type="button" class="link-btn" disabled="@Busy" title="@o.LetterName" @onclick="@(() => Run(() => Api.Download($"offers/{r.RegistrationId}/letter", "offer.pdf")))">Download</button>
+                                        <button type="button" class="icon-btn" aria-label="@($"Remove letter for {r.FullName}")" disabled="@Busy" @onclick="@(() => (_dialog, _row) = ("letter", r))"><Icon Name="x" /></button>
+                                    }
+                                    else if (IsLive(r)) { <label class="btn btn-sm file-btn">Upload<InputFile OnChange="e => UploadOne(r, e)" accept=".pdf,application/pdf" disabled="@Busy" aria-label="@($"Offer letter for {r.FullName}")" /></label> }
+                                    else { <span class="muted">None</span> }
+                                </td>
+                                <td><div class="actions end">
+                                    @if (IsLive(r))
+                                    {
+                                        <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="() => StartEdit(r)">Edit</button>
+                                        <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="@(() => (_dialog, _row) = ("withdraw", r))">Withdraw</button>
+                                    }
+                                    else if (r.Selected && CanOffer) { <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="() => StartIssue([r])">Offer again</button> }
+                                </div></td>
+                            }
+                            else { <td><span class="muted">Not made</span></td><td>–</td><td>–</td><td>–</td><td><div class="actions end">@if (CanOffer) { <button type="button" class="btn btn-sm" @onclick="() => StartIssue([r])">Make offer</button> }</div></td> }
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        </div>
+    }
+</AsyncView>
+@if (_dialog == "withdraw") { <Confirm Title="Withdraw this offer?" Message="@($"{_row!.FullName} will be told, will no longer count as placed, and can register for other drives.")" Action="Withdraw offer" Danger Busy="Busy" OnConfirm="Withdraw" OnCancel="Close" /> }
+@if (_dialog == "letter") { <Confirm Title="Remove this letter?" Message="@($"{_row!.FullName} will no longer be able to download it.")" Action="Remove letter" Danger Busy="Busy" OnConfirm="RemoveLetter" OnCancel="Close" /> }
+@if (_dialog == "form")
+{
+    <Modal Title="@(_row == null ? "Make offers" : $"Edit offer: {_row.FullName}")" Wide OnClose="Close">
+        <EditForm Model="_form" OnValidSubmit="Save" class="form-grid">
+            <DataAnnotationsValidator />
+            @if (_row == null)
+            {
+                <div class="field span"><span class="label">Students <small class="muted">all get the same terms</small></span>
+                    <div class="pick-list">@foreach (var r in _choices) { <label class="check"><input type="checkbox" checked="@_picked.Contains(r.RegistrationId)" @onchange="() => Pick(r.RegistrationId)" />@r.FullName <span class="muted">@r.RollNumber</span></label> }</div></div>
+            }
+            @if (Accepted) { <p class="note span">The student accepted this offer, so the pay is fixed. You can still change the joining date, location and note.</p> }
+            <div class="field"><label for="o-lpa">Package (LPA)</label><InputNumber id="o-lpa" step="any" disabled="@Accepted" @bind-Value="_form.PackageLpa" /><ValidationMessage For="() => _form.PackageLpa" /></div>
+            <div class="field"><label for="o-st">Monthly stipend (₹)</label><InputNumber id="o-st" step="any" disabled="@Accepted" @bind-Value="_form.StipendMonthly" /><ValidationMessage For="() => _form.StipendMonthly" /></div>
+            <div class="field"><label for="o-loc">Location</label><InputText id="o-loc" @bind-Value="_form.Location" /><ValidationMessage For="() => _form.Location" /></div>
+            <div class="field"><label for="o-join">Joining date</label><InputDate id="o-join" @bind-Value="_form.JoiningDate" /><ValidationMessage For="() => _form.JoiningDate" /></div>
+            @if (!Accepted) { <div class="field"><label for="o-by">Reply by</label><LocalDateTime Id="o-by" @bind-Value="_form.RespondBy" /><ValidationMessage For="() => _form.RespondBy" /></div> }
+            <div class="field span"><label for="o-note">Note to the student</label><InputTextArea id="o-note" rows="3" @bind-Value="_form.Note" /><ValidationMessage For="() => _form.Note" /></div>
+            @if (_error != null) { <p class="note bad span" role="alert"><Icon Name="alert" />@_error</p> }
+            <div class="actions end span"><button type="button" class="btn" @onclick="Close">Go back</button><button class="btn btn-primary" disabled="@(Busy || _row == null && _picked.Count == 0)">@(_row != null ? "Save and tell the student" : $"Send {Fmt.Plural(_picked.Count, "offer")}")</button></div>
+        </EditForm>
+    </Modal>
+}
+@code {
+    [Parameter, EditorRequired] public DriveDetailDto Drive { get; set; } = null!;
+    private List<OfferCandidateDto> _rows = [], _choices = [];
+    private readonly HashSet<int> _picked = [];
+    private List<string> _unmatched = [];
+    private OfferForm _form = new();
+    private OfferCandidateDto? _row;
+    private string? _dialog, _error, _progress;
+
+    private bool CanOffer => Drive.Status is DriveStatus.Open or DriveStatus.Closed or DriveStatus.Completed;
+    private bool Accepted => _row?.Offer?.Status == OfferStatus.Accepted;
+    private List<OfferCandidateDto> Unoffered => _rows.Where(r => r.Offer == null).ToList();
+    private IEnumerable<OfferCandidateDto> Late => _rows.Where(IsLate);
+    private IEnumerable<OfferCandidateDto> Open => _rows.Where(r => r.Offer?.Status == OfferStatus.Offered && !IsLate(r));
+    private int Count(OfferStatus s) => _rows.Count(r => r.Offer?.Status == s);
+    private static bool IsLive(OfferCandidateDto r) => r.Offer?.Status is OfferStatus.Offered or OfferStatus.Accepted;
+    private static bool IsLate(OfferCandidateDto r) => r.Offer is { Status: OfferStatus.Offered } o && o.Terms.RespondBy <= DateTime.UtcNow;
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _rows = await Api.Get<List<OfferCandidateDto>>($"offers/drive/{Drive.Id}");
+
+    private void Close() => (_dialog, _row, _error) = (null, null, null);
+    private void Pick(int id) { if (!_picked.Remove(id)) _picked.Add(id); }
+
+    private void StartIssue(List<OfferCandidateDto> rows)
+    {
+        var d = Drive.Drive;
+        (_dialog, _row, _error, _choices) = ("form", null, null, rows);
+        _form = new OfferForm { PackageLpa = d.PackageLpa, StipendMonthly = d.StipendMonthly, Location = d.Location };
+        _picked.Clear();
+        foreach (var r in rows) _picked.Add(r.RegistrationId);
+    }
+
+    private void StartEdit(OfferCandidateDto r)
+    {
+        var t = r.Offer!.Terms;
+        (_dialog, _row, _error) = ("form", r, null);
+        _form = new OfferForm { PackageLpa = t.PackageLpa, StipendMonthly = t.StipendMonthly, Location = t.Location, JoiningDate = t.JoiningDate, RespondBy = t.RespondBy, Note = t.Note };
+    }
+
+    private Task Save() => Run(async () =>
+    {
+        _error = null;
+        var message = "Offer updated.";
+        // Shown inside the dialog, which would otherwise cover the message.
+        try
+        {
+            if (_row != null) await Api.Put($"offers/{_row.RegistrationId}", _form);
+            else message = $"{Fmt.Plural((await Api.Post<CountDto>($"offers/drive/{Drive.Id}", new IssueOffersRequest { RegistrationIds = [.. _picked], Offer = _form })).Count, "offer")} sent.";
+        }
+        catch (ApiError ex) { _error = ex.Message; return; }
+        Close();
+        await Refresh();
+        Toasts.Success(message);
+    });
+
+    private Task Withdraw() => Run(async () => { await Api.Post($"offers/{_row!.RegistrationId}/withdraw"); Close(); await Refresh(); }, "Offer withdrawn.");
+    private Task RemoveLetter() => Run(async () => { await Api.Delete($"offers/{_row!.RegistrationId}/letter"); Close(); await Refresh(); }, "Letter removed.");
+    private Task Remind() => Run(async () => Toasts.Success($"Reminder sent to {Fmt.Plural((await Api.Post<CountDto>($"offers/drive/{Drive.Id}/remind")).Count, "student")}."));
+
+    private Task UploadOne(OfferCandidateDto r, InputFileChangeEventArgs e) => Run(async () =>
+    {
+        _unmatched = [];
+        await Send(r, e.File);
+        await Refresh();
+        Toasts.Success("Letter uploaded. The student has been told.");
+    });
+
+    private Task UploadLetters(InputFileChangeEventArgs e) => Run(async () =>
+    {
+        _unmatched = [];
+        if (e.FileCount > 200) throw new ApiError("Choose at most 200 letters at a time.");
+        var files = e.GetMultipleFiles(200);
+        var live = _rows.Where(IsLive).ToList();
+        var sent = new HashSet<int>();
+        foreach (var f in files)
+        {
+            _progress = $"Uploading {sent.Count + _unmatched.Count + 1} of {files.Count}…";
+            StateHasChanged();
+            // The roll number must stand alone, so 23CF1 does not match 23CF10.
+            var match = live.Where(r => Regex.IsMatch(f.Name, $"(?<![A-Za-z0-9]){Regex.Escape(r.RollNumber)}(?![A-Za-z0-9])", RegexOptions.IgnoreCase)).ToList();
+            if (match.Count != 1) { _unmatched.Add($"{f.Name} ({(match.Count == 0 ? "no open offer with this roll number" : "several roll numbers")})"); continue; }
+            if (!sent.Add(match[0].RegistrationId)) { _unmatched.Add($"{f.Name} (second file for {match[0].FullName})"); continue; }
+            try { await Send(match[0], f); }
+            catch (ApiError ex) { sent.Remove(match[0].RegistrationId); _unmatched.Add($"{f.Name} ({ex.Message.TrimEnd('.')})"); }
+        }
+        _progress = null;
+        await Refresh();
+        if (sent.Count > 0) Toasts.Success($"{Fmt.Plural(sent.Count, "letter")} uploaded.");
+    });
+
+    private async Task Send(OfferCandidateDto r, IBrowserFile file)
+    {
+        if (file.Size > ResumeFileDto.MaxBytes) throw new ApiError("The offer letter must be 2 MB or smaller.");
+        using var ms = new MemoryStream();
+        await using (var stream = file.OpenReadStream(ResumeFileDto.MaxBytes)) await stream.CopyToAsync(ms);
+        await Api.Upload($"offers/{r.RegistrationId}/letter", file.Name, ms.ToArray());
+    }
+}

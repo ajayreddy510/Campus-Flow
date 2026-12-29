@@ -1,0 +1,16 @@
+@page "/offers"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Offers · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Offers</h1><p>Compare your offers and reply before each deadline.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_items.Count == 0) { <Empty Icon="star" Title="No offers yet" Text="When a company selects you, the offer appears here for you to accept or decline."><a class="btn" href="/applications">See my applications</a></Empty> }
+    <div class="stack">@foreach (var i in _items) { <OfferCard @key="i.RegistrationId" Item="i" ShowDrive OnChanged="Refresh" /> }</div>
+</AsyncView>
+@code {
+    private List<MyOfferDto> _items = [];
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Read);
+    private async Task Read() => _items = (await Api.Get<List<MyOfferDto>>("offers/mine")).OrderBy(o => o.Offer.Status).ToList();
+    private Task Refresh() => Run(Read);
+}

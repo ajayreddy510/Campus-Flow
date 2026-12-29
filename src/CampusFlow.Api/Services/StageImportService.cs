@@ -68,6 +68,11 @@ public class StageImportService(AppDbContext db, PlacementDriveService drives, I
                 report.Add(new(row.Number, key, student.User.FullName, "No change", true, null));
                 continue;
             }
+            if (registration?.Offer is { IsLive: true })
+            {
+                report.Add(new(row.Number, key, student.User.FullName, "", false, "This student has an offer. Withdraw it before changing their result."));
+                continue;
+            }
             if (registration == null)
             {
                 registration = new DriveRegistration { DriveId = driveId, StudentId = student.UserId, Status = RegistrationStatus.Registered };

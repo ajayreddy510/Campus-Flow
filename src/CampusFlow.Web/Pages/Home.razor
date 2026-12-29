@@ -45,6 +45,6 @@
 </main>
 @code {
     private static readonly List<StageDto> Sample = [new(1, 1, "Online test", null, null), new(2, 2, "Technical", null, null), new(3, 3, "HR", null, null)];
-    private static readonly MyRegistrationDto SampleRegistration = new(1, RegistrationStatus.InProgress, 2, StageOutcome.Shortlisted, DateTime.UtcNow, []);
+    private static readonly MyRegistrationDto SampleRegistration = new(1, RegistrationStatus.InProgress, 2, StageOutcome.Shortlisted, DateTime.UtcNow, [], null);
     protected override void OnInitialized() { if (Session.User is { } u) Nav.NavigateTo(Session.HomeFor(u.Role), replace: true); }
 }

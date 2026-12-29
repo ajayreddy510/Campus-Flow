@@ -37,6 +37,9 @@ public class ApiClient(HttpClient http, Session session, IJSRuntime js)
         return (await res.Content.ReadFromJsonAsync<T>(Json))!;
     }
 
+    public async Task Upload(string path, string fileName, byte[] content) =>
+        (await Send(HttpMethod.Post, path, () => new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } })).Dispose();
+
     public async Task Download(string path, string fallbackName)
     {
         using var res = await Send(HttpMethod.Get, path, () => null);

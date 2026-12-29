@@ -20,11 +20,11 @@ public class UserRepository(AppDbContext db)
     /// <summary>Students holding an offer, optionally ignoring offers from one drive.</summary>
     public async Task<HashSet<int>> PlacedStudentIdsAsync(int? exceptDriveId = null) =>
         (await db.Registrations
-            .Where(r => r.Status == RegistrationStatus.Selected && (exceptDriveId == null || r.DriveId != exceptDriveId))
+            .Where(DriveRegistration.HoldsOffer).Where(r => exceptDriveId == null || r.DriveId != exceptDriveId)
             .Select(r => r.StudentId).Distinct().ToListAsync()).ToHashSet();
 
     public Task<bool> IsPlacedAsync(int studentId, int? exceptDriveId = null) =>
-        db.Registrations.AnyAsync(r => r.StudentId == studentId && r.Status == RegistrationStatus.Selected && (exceptDriveId == null || r.DriveId != exceptDriveId));
+        db.Registrations.Where(DriveRegistration.HoldsOffer).AnyAsync(r => r.StudentId == studentId && (exceptDriveId == null || r.DriveId != exceptDriveId));
 
     public async Task<(List<StudentProfile> Items, int Total)> SearchStudentsAsync(string? search, string? department, int? year, int page, int size)
     {

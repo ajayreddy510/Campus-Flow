@@ -11,17 +11,10 @@ public class ResumeService(AppDbContext db)
 {
     public async Task<ResumeFileDto> SaveAsync(int studentId, IFormFile? file)
     {
-        if (file == null || file.Length == 0) throw ApiException.BadRequest("Choose a file.");
-        if (file.Length > ResumeFileDto.MaxBytes) throw ApiException.BadRequest("The resume must be 2 MB or smaller.");
-        using var ms = new MemoryStream();
-        await file.CopyToAsync(ms);
-        var bytes = ms.ToArray();
-        if (!bytes.AsSpan().StartsWith("%PDF-"u8)) throw ApiException.BadRequest("Upload the resume as a PDF.");
-
+        var (bytes, name) = await PdfFile.ReadAsync(file, "resume");
         var row = await db.Resumes.FirstOrDefaultAsync(r => r.StudentId == studentId);
         if (row == null) db.Resumes.Add(row = new ResumeFile { StudentId = studentId });
-        var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
-        (row.FileName, row.Size, row.Content, row.UploadedAt) = (name.Length > 150 ? name[^150..] : name, bytes.Length, bytes, DateTime.UtcNow);
+        (row.FileName, row.Size, row.Content, row.UploadedAt) = (name, bytes.Length, bytes, DateTime.UtcNow);
         await db.SaveChangesAsync();
         return new(row.FileName, row.Size, row.UploadedAt);
     }
@@ -64,6 +57,5 @@ public class ResumeService(AppDbContext db)
         catch { await temp.DisposeAsync(); throw; }
     }
 
-    private static string Name(string roll, string name) =>
-        string.Concat($"{roll} {name}".Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '.' ? c : '-')).Trim('.', ' ') + ".pdf";
+    private static string Name(string roll, string name) => PdfFile.SafeName($"{roll} {name}");
 }

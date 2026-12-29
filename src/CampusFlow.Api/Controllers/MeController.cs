@@ -13,7 +13,7 @@ public class MeController(DashboardService dashboards, AdminService admin, Notif
     [HttpGet("profile"), Authorize(Policies.Student)] public Task<StudentProfileDto> Profile() => admin.ProfileAsync(User.Id());
     [HttpPut("profile"), Authorize(Policies.Student)] public Task UpdateProfile(ProfileForm form) => admin.UpdateProfileAsync(User.Id(), form);
 
-    [HttpPost("resume"), Authorize(Policies.Student), RequestSizeLimit(ResumeFileDto.MaxBytes + 100_000)] public Task<ResumeFileDto> UploadResume(IFormFile? file) => resumes.SaveAsync(User.Id(), file);
+    [HttpPost("resume"), Authorize(Policies.Student), RequestSizeLimit(PdfFile.RequestLimit)] public Task<ResumeFileDto> UploadResume(IFormFile? file) => resumes.SaveAsync(User.Id(), file);
     [HttpDelete("resume"), Authorize(Policies.Student)] public Task DeleteResume() => resumes.DeleteAsync(User.Id());
     [HttpGet("resume"), Authorize(Policies.Student)]
     public async Task<IActionResult> Resume() { var (content, name) = await resumes.GetAsync(User.Id()); return File(content, "application/pdf", name); }

@@ -78,6 +78,7 @@ public static class Fmt
     public static string When(DateTime? utc) => utc == null ? "To be announced" : utc.Value.ToLocalTime().ToString("ddd d MMM, h:mm tt", En);
     public static string Day(DateTime? utc) => utc == null ? "To be announced" : utc.Value.ToLocalTime().ToString("d MMM yyyy", En);
 
+    public static string Day(DateOnly? date) => date == null ? "To be announced" : date.Value.ToString("d MMM yyyy", En);
     public static string Time(DateTime utc) => utc.ToLocalTime().ToString("h:mm tt", En);
     /// <summary>Takes a date that is already local.</summary>
     public static string Weekday(DateTime local) => local.ToString("dddd d MMMM", En);
@@ -118,6 +119,7 @@ public static class Fmt
 
     public static string Tone(DriveStatus s) => s switch { DriveStatus.Open => "good", DriveStatus.Draft => "muted", DriveStatus.Cancelled => "bad", DriveStatus.Completed => "info", _ => "warn" };
     public static string Tone(RegistrationStatus s) => s switch { RegistrationStatus.Selected => "good", RegistrationStatus.Rejected => "bad", RegistrationStatus.Withdrawn => "muted", _ => "info" };
+    public static string Tone(OfferStatus s) => s switch { OfferStatus.Accepted => "good", OfferStatus.Offered => "warn", OfferStatus.Declined => "bad", _ => "muted" };
     public static string Tone(StageOutcome s) => s switch { StageOutcome.Selected or StageOutcome.Cleared => "good", StageOutcome.Rejected or StageOutcome.Absent => "bad", _ => "info" };
     public static string Tone(CourseStatus s) => s switch { CourseStatus.Published => "good", CourseStatus.Draft => "muted", _ => "warn" };
     public static string Tone(AssessmentStatus s) => s switch { AssessmentStatus.Published => "good", AssessmentStatus.Draft => "muted", _ => "warn" };

@@ -10,7 +10,7 @@
         {
             <a class="card app-row" href="/drives/@a.DriveId">
                 <div class="app-row-head"><strong>@a.CompanyName</strong><span class="muted">@a.RoleTitle · @Fmt.Pay(a.PackageLpa, null)</span>
-                    @if (a.DriveStatus == DriveStatus.Cancelled) { <Pill Tone="bad">Drive cancelled</Pill> } else { <Pill Tone="@Fmt.Tone(a.Registration.Status)">@Fmt.Name(a.Registration.Status)</Pill> }</div>
+                    @if (a.DriveStatus == DriveStatus.Cancelled) { <Pill Tone="bad">Drive cancelled</Pill> } else if (a.Registration.Offer is { } o) { <Pill Tone="@Fmt.Tone(o)">@(o == OfferStatus.Offered ? "Offer made" : $"Offer {o.ToString().ToLower()}")</Pill> } else { <Pill Tone="@Fmt.Tone(a.Registration.Status)">@Fmt.Name(a.Registration.Status)</Pill> }</div>
                 <StageTrack Compact Stages="a.Stages" Registration="a.Registration" />
                 @if (a.Registration.History.LastOrDefault() is { } last) { <small class="muted">Latest: @last.StageName, @last.Outcome.ToString().ToLower() · @Fmt.Ago(last.At)</small> }
             </a>

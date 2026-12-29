@@ -5,7 +5,7 @@ using CampusFlow.Shared;
 
 namespace CampusFlow.Api.Services;
 
-public class DashboardService(UserRepository users, DriveRepository driveRepo, DriveRegistrationRepository registrations, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling)
+public class DashboardService(UserRepository users, DriveRepository driveRepo, DriveRegistrationRepository registrations, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling, OfferService offerService)
 {
     public async Task<StudentDashboardDto> StudentAsync(int studentId)
     {
@@ -21,14 +21,17 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, D
 
         // A stage with times to choose from has no date for this student yet.
         var toBook = await scheduling.ToBookAsync(active, studentId);
+        var toAnswer = (await offerService.MineAsync(studentId)).Where(o => o.Offer.Status == OfferStatus.Offered && o.Offer.Terms.RespondBy > now).ToList();
         var upcoming = active.SelectMany(a => a.Stages.Where(x => x.ScheduledAt > now && !toBook.Any(b => b.DriveId == a.DriveId && b.StageName == x.Name) && x.Order >= (a.Stages.FirstOrDefault(c => c.Id == a.Registration.CurrentStageId)?.Order ?? 0))
                 .Select(x => new UpcomingEventDto(x.ScheduledAt!.Value, x.Name, a.CompanyName, $"/drives/{a.DriveId}")))
             .Concat(tests.Where(t => t.ClosesAt > now && (t.CanStart || t.OpensAt > now)).Select(t => new UpcomingEventDto(t.ClosesAt!.Value, $"{t.Title} closes", t.DriveName ?? "Assessment", "/assessments")))
+            .Concat(toAnswer.Select(o => new UpcomingEventDto(o.Offer.Terms.RespondBy!.Value, "Offer reply due", o.CompanyName, "/offers")))
             .OrderBy(e => e.At).Take(6).ToList();
 
-        return new(s.User.FullName, s.Department, s.Cgpa, applications.Any(a => a.Registration.Status == RegistrationStatus.Selected),
-            open.Count, waiting.Count, active.Count, applications.Count(a => a.Registration.Status == RegistrationStatus.Selected),
-            waiting.Take(4).ToList(), applications.Where(a => a.Registration.Status != RegistrationStatus.Withdrawn).Take(4).ToList(), tests.Where(t => t.CanStart).Take(4).ToList(), upcoming, toBook);
+        return new(s.User.FullName, s.Department, s.Cgpa, applications.Any(a => a.Registration.HoldsOffer),
+            open.Count, waiting.Count, active.Count, applications.Count(a => a.Registration.HoldsOffer),
+            waiting.Take(4).ToList(), applications.Where(a => a.Registration.Status != RegistrationStatus.Withdrawn).Take(4).ToList(), tests.Where(t => t.CanStart).Take(4).ToList(), upcoming, toBook,
+            toAnswer.Select(o => new OfferToAnswerDto(o.DriveId, o.CompanyName, o.Offer.Terms.RespondBy!.Value)).ToList());
     }
 
     public async Task<AnalyticsDto> AnalyticsAsync(int? year)
@@ -49,7 +52,7 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, D
         }
         RegistrationStatus[] order = [RegistrationStatus.Registered, RegistrationStatus.InProgress, RegistrationStatus.Selected, RegistrationStatus.Rejected];
         return new(totals.Values.Sum(), await analytics.ActivatedAsync(year), placed.Values.Sum(), list.Count(d => d.IsAccepting(DateTime.UtcNow)), list.Count,
-            status.Where(s => s.Key != RegistrationStatus.Withdrawn).Sum(s => s.Value), offers.Count,
+            status.Where(s => s.Key != RegistrationStatus.Withdrawn).Sum(s => s.Value), offers.Count, offers.Count(o => o.Accepted),
             packages.Count == 0 ? null : Math.Round(packages.Average(), 1), packages.Count == 0 ? null : packages.Max(),
             totals.OrderBy(t => t.Key).Select(t => new DepartmentPlacementDto(t.Key, t.Value, placed.GetValueOrDefault(t.Key))).ToList(),
             order.Select(o => new LabelValue(o.ToString(), status.GetValueOrDefault(o))).ToList(),

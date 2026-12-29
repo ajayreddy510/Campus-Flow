@@ -54,7 +54,7 @@ public class DeliveryWorker(IServiceScopeFactory scopes, OutboxSignal signal, IL
     }
 }
 
-/// <summary>Closes drives at their deadline, sends last-day and interview reminders and submits timed-out attempts.</summary>
+/// <summary>Closes drives at their deadline, sends last-day, interview and offer reminders and submits timed-out attempts.</summary>
 public class HousekeepingWorker(IServiceScopeFactory scopes, AppOptions options, ILogger<HousekeepingWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -95,6 +95,7 @@ public class HousekeepingWorker(IServiceScopeFactory scopes, AppOptions options,
         }
 
         await sp.GetRequiredService<SchedulingService>().RemindDueAsync();
+        await sp.GetRequiredService<OfferService>().RemindDueAsync();
         await sp.GetRequiredService<AssessmentService>().FinishExpiredAsync();
         await db.RefreshTokens.Where(t => t.ExpiresAt < now || t.RevokedAt < now.AddDays(-1)).ExecuteDeleteAsync();
         await db.Outbox.Where(o => o.Status != OutboxStatus.Pending && o.NextAttemptAt < now.AddDays(-30)).ExecuteDeleteAsync();

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using CampusFlow.Shared;
 
 namespace CampusFlow.Api.Models;
@@ -59,6 +60,14 @@ public class DriveRegistration
     public StageOutcome? CurrentOutcome { get; set; }
     public DateTime RegisteredAt { get; set; } = DateTime.UtcNow;
     public List<StageEvent> History { get; set; } = [];
+    public Offer? Offer { get; set; }
+
+    /// <summary>
+    /// The one rule for who counts as placed: selected, and has neither declined the offer nor had it withdrawn.
+    /// Selected candidates count before an offer is made, so colleges that do not use offers still get figures.
+    /// </summary>
+    public static readonly Expression<Func<DriveRegistration, bool>> HoldsOffer = r =>
+        r.Status == RegistrationStatus.Selected && (r.Offer == null || r.Offer.Status == OfferStatus.Offered || r.Offer.Status == OfferStatus.Accepted);
 }
 
 public class StageEvent

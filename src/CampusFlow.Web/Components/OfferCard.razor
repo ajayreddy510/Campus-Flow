@@ -1,0 +1,49 @@
+@inherits PageBase
+@* One offer as the student sees it, with accept and decline while it is open. *@
+@{ var o = Item.Offer; var t = o.Terms; }
+<section class="card @(Open ? "pick-card" : "")">
+    <div class="section-head"><div><h2>@(ShowDrive ? Item.CompanyName : "Your offer")</h2>@if (ShowDrive) { <p class="muted"><a href="/drives/@Item.DriveId">@Item.RoleTitle</a></p> }</div><Pill Tone="@Fmt.Tone(o.Status)">@(o.Status == OfferStatus.Offered ? Open ? "Waiting for your reply" : "Not answered" : o.Status)</Pill></div>
+    @if (o.Status != OfferStatus.Withdrawn)
+    {
+        <dl class="facts plain-facts">
+            <div><dt>Pay</dt><dd>@Fmt.Pay(t.PackageLpa, t.StipendMonthly)</dd></div>
+            <div><dt>Location</dt><dd>@(t.Location ?? "To be announced")</dd></div>
+            <div><dt>Joining date</dt><dd>@Fmt.Day(t.JoiningDate)</dd></div>
+            @if (o.Status == OfferStatus.Offered) { <div><dt>Reply by</dt><dd>@Fmt.When(t.RespondBy)</dd></div> } else { <div><dt>Replied</dt><dd>@Fmt.When(o.RespondedAt)</dd></div> }
+        </dl>
+        @if (t.Note != null) { <p class="prose">@t.Note</p> }
+    }
+    @if (o.Status == OfferStatus.Withdrawn) { <p class="muted">The placement office withdrew this offer. Contact them for details.</p> }
+    else if (o.Status == OfferStatus.Offered && !Open) { <p class="note"><Icon Name="alert" />The time to reply has passed. Contact the placement office if you still want this offer.</p> }
+    <div class="actions">
+        @if (Open)
+        {
+            <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="@(() => _dialog = "accept")">Accept offer</button>
+            <button type="button" class="btn" disabled="@Busy" @onclick="@(() => _dialog = "decline")">Decline</button>
+        }
+        @if (o.LetterName != null && o.Status is OfferStatus.Offered or OfferStatus.Accepted) { <button type="button" class="btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"offers/{Item.RegistrationId}/letter", "offer.pdf")))"><Icon Name="download" />Offer letter</button> }
+        else if (Open) { <span class="muted">No offer letter has been added yet.</span> }
+    </div>
+</section>
+@if (_dialog == "accept") { <Confirm Title="@($"Accept the offer from {Item.CompanyName}?")" Message="You can accept only one offer, and only the placement office can change it afterwards." Action="Accept offer" Busy="Busy" OnConfirm="() => Reply(true)" OnCancel="@(() => _dialog = null)" /> }
+@if (_dialog == "decline")
+{
+    <Confirm Title="@($"Decline the offer from {Item.CompanyName}?")" Message="You will count as not placed and can register for other drives. You cannot take this back yourself." Action="Decline offer" Danger Busy="Busy" OnConfirm="() => Reply(false)" OnCancel="@(() => _dialog = null)">
+        <div class="field"><label for="why">Reason (optional)</label><input id="why" maxlength="500" @bind="_reason" /><small class="muted">The placement office can see this.</small></div>
+    </Confirm>
+}
+@code {
+    [Parameter, EditorRequired] public MyOfferDto Item { get; set; } = null!;
+    [Parameter] public bool ShowDrive { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private string? _dialog, _reason;
+    private bool Open => Item.Offer.Status == OfferStatus.Offered && Item.Offer.Terms.RespondBy > DateTime.UtcNow;
+
+    private async Task Reply(bool accept)
+    {
+        await Run(() => Api.Post($"offers/{Item.RegistrationId}/reply", new OfferReply { Accept = accept, Version = Item.Offer.Version, Reason = _reason }), accept ? "Offer accepted. Congratulations!" : "Offer declined.");
+        // Reload after a refusal too: the terms may have changed.
+        _dialog = null;
+        await OnChanged.InvokeAsync();
+    }
+}

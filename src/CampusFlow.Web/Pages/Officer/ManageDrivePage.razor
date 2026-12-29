@@ -50,7 +50,7 @@
                 <div class="bulk">
                     <strong>@_picked.Count selected</strong>
                     <label>Stage <select @bind="_stage.StageId">@foreach (var s in _d.Stages) { <option value="@s.Id">@s.Name</option> }</select></label>
-                    <label>Outcome <select @bind="_stage.Outcome">@foreach (var o in Enum.GetValues<StageOutcome>()) { <option value="@o">@(o == StageOutcome.Selected ? "Selected (final offer)" : o)</option> }</select></label>
+                    <label>Outcome <select @bind="_stage.Outcome">@foreach (var o in Enum.GetValues<StageOutcome>()) { <option value="@o">@(o == StageOutcome.Selected ? "Selected" : o)</option> }</select></label>
                     <label class="grow">Note <input maxlength="500" placeholder="Optional, sent to candidates" @bind="_stage.Note" /></label>
                     <label class="check"><input type="checkbox" @bind="_stage.Notify" />Notify</label>
                     <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="ApplyStage">Apply</button>
@@ -73,6 +73,7 @@
         }
     }
     else if (_tab == "interviews") { <InterviewSchedule Drive="_d" Candidates="_candidates" /> }
+    else if (_tab == "offers") { <OfferBoard Drive="_d" /> }
     else if (_tab == "responses")
     {
         @if (_d.Status == DriveStatus.Draft) { <p class="note">This is a preview. @Fmt.Plural(_a!.Eligible, "student") will be told when you open the drive.</p> }
@@ -134,7 +135,7 @@
 @if (_dialog == "message") { <ManualBroadcastModal DriveId="Id" OnClose="CloseDialog" /> }
 @code {
     [Parameter] public int Id { get; set; }
-    private static readonly (string, string)[] Tabs = [("candidates", "Candidates"), ("interviews", "Interviews"), ("responses", "Responses"), ("import", "Import results"), ("details", "Details")];
+    private static readonly (string, string)[] Tabs = [("candidates", "Candidates"), ("interviews", "Interviews"), ("offers", "Offers"), ("responses", "Responses"), ("import", "Import results"), ("details", "Details")];
     private DriveDetailDto? _d;
     private AssuranceDto? _a;
     private List<CandidateDto> _candidates = [];

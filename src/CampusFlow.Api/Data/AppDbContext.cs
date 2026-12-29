@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
     public DbSet<InterviewSlot> InterviewSlots => Set<InterviewSlot>();
+    public DbSet<Offer> Offers => Set<Offer>();
+    public DbSet<OfferLetter> OfferLetters => Set<OfferLetter>();
     public DbSet<ResumeFile> Resumes => Set<ResumeFile>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
@@ -90,6 +92,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Drive).WithMany().HasForeignKey(x => x.DriveId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Stage).WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Registration).WithMany().HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<Offer>(e =>
+        {
+            e.HasKey(x => x.RegistrationId);
+            e.Property(x => x.RegistrationId).ValueGeneratedNever();
+            e.Ignore(x => x.IsLive);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.Status, x.RespondBy });
+            e.HasOne(x => x.Registration).WithOne(x => x.Offer).HasForeignKey<Offer>(x => x.RegistrationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<OfferLetter>(e =>
+        {
+            e.HasKey(x => x.RegistrationId);
+            e.Property(x => x.RegistrationId).ValueGeneratedNever();
+            e.HasOne<Offer>().WithOne().HasForeignKey<OfferLetter>(x => x.RegistrationId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<ResumeFile>(e =>
         {

@@ -64,7 +64,11 @@ public record StageEventDto(string StageName, StageOutcome Outcome, string? Note
 
 public record MyRegistrationDto(
     int Id, RegistrationStatus Status, int? CurrentStageId, StageOutcome? CurrentOutcome,
-    DateTime RegisteredAt, List<StageEventDto> History);
+    DateTime RegisteredAt, List<StageEventDto> History, OfferStatus? Offer)
+{
+    /// <summary>Selected, and has neither declined the offer nor had it withdrawn.</summary>
+    public bool HoldsOffer => Status == RegistrationStatus.Selected && Offer is null or OfferStatus.Offered or OfferStatus.Accepted;
+}
 
 public record MyApplicationDto(
     int DriveId, string CompanyName, string RoleTitle, double? PackageLpa, DriveStatus DriveStatus,

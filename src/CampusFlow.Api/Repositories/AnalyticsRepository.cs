@@ -1,10 +1,11 @@
 using CampusFlow.Api.Data;
+using CampusFlow.Api.Models;
 using CampusFlow.Shared;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusFlow.Api.Repositories;
 
-public record OfferRow(int StudentId, double? PackageLpa);
+public record OfferRow(int StudentId, double? PackageLpa, bool Accepted);
 
 public class AnalyticsRepository(AppDbContext db)
 {
@@ -15,17 +16,20 @@ public class AnalyticsRepository(AppDbContext db)
         db.Students.Where(s => s.User.IsActive && (year == null || s.GraduationYear == year))
             .GroupBy(s => s.Department).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
 
-    public Task<Dictionary<string, int>> PlacedByDepartmentAsync(int? year) =>
-        db.Students.Where(s => s.User.IsActive && (year == null || s.GraduationYear == year)
-                && db.Registrations.Any(r => r.StudentId == s.UserId && r.Status == RegistrationStatus.Selected))
+    public Task<Dictionary<string, int>> PlacedByDepartmentAsync(int? year)
+    {
+        var held = db.Registrations.Where(DriveRegistration.HoldsOffer);
+        return db.Students.Where(s => s.User.IsActive && (year == null || s.GraduationYear == year)
+                && held.Any(r => r.StudentId == s.UserId))
             .GroupBy(s => s.Department).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
+    }
 
     public Task<int> ActivatedAsync(int? year) =>
         db.Students.CountAsync(s => s.User.IsActive && s.User.ActivatedAt != null && (year == null || s.GraduationYear == year));
 
     public Task<List<OfferRow>> OffersAsync(int? year) =>
-        db.Registrations.Where(r => r.Status == RegistrationStatus.Selected && (year == null || r.Student.GraduationYear == year))
-            .Select(r => new OfferRow(r.StudentId, r.Drive.PackageLpa)).ToListAsync();
+        db.Registrations.Where(DriveRegistration.HoldsOffer).Where(r => year == null || r.Student.GraduationYear == year)
+            .Select(r => new OfferRow(r.StudentId, r.Offer != null ? r.Offer.PackageLpa : r.Drive.PackageLpa, r.Offer != null && r.Offer.Status == OfferStatus.Accepted)).ToListAsync();
 
     public async Task<Dictionary<RegistrationStatus, int>> RegistrationsByStatusAsync(int? year) =>
         await db.Registrations.Where(r => year == null || r.Student.GraduationYear == year)

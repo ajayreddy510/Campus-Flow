@@ -117,6 +117,17 @@ public static class Seeder
         foreach (var place in new[] { "Placement block, Room 1", "Placement block, Room 2" })
             for (var i = 0; i < 4; i++)
                 db.InterviewSlots.Add(new InterviewSlot { DriveId = closed.Id, StageId = closed.Stages[1].Id, StartsAt = firstInterview.AddMinutes(i * 40), DurationMinutes = 30, Place = place });
+        await db.SaveChangesAsync();
+        // One accepted offer and one still waiting for an answer.
+        foreach (var (student, accepted) in new[] { (9, true), (8, false) })
+        {
+            var id = db.Registrations.Local.Single(r => r.DriveId == done.Id && r.StudentId == students[student].Id).Id;
+            db.Offers.Add(new Offer
+            {
+                RegistrationId = id, Status = accepted ? OfferStatus.Accepted : OfferStatus.Offered, PackageLpa = done.PackageLpa, Location = done.Location, JoiningDate = DateOnly.FromDateTime(now).AddMonths(6),
+                RespondBy = now.AddDays(6), IssuedAt = now.AddDays(-2), RespondedAt = accepted ? now.AddDays(-1) : null, Version = 1, Note = "Bring your original mark sheets on the first day."
+            });
+        }
         db.DriveResponses.Add(new DriveResponse { DriveId = open1.Id, StudentId = students[10].Id, ViewedAt = now.AddHours(-10) });
         db.DriveResponses.Add(new DriveResponse { DriveId = open2.Id, StudentId = students[14].Id, ViewedAt = now.AddHours(-9), DeclinedAt = now.AddHours(-9), DeclineReason = "Looking for a core engineering role" });
 

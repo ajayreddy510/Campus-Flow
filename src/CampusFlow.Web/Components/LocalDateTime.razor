@@ -4,6 +4,13 @@
     [Parameter] public string? Id { get; set; }
     [Parameter] public DateTime? Value { get; set; }
     [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
-    private Task Changed(ChangeEventArgs e) => ValueChanged.InvokeAsync(
-        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var v) ? v.ToUniversalTime() : null);
+    [Parameter] public System.Linq.Expressions.Expression<Func<DateTime?>>? ValueExpression { get; set; }
+    [CascadingParameter] private EditContext? Form { get; set; }
+
+    private async Task Changed(ChangeEventArgs e)
+    {
+        await ValueChanged.InvokeAsync(DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var v) ? v.ToUniversalTime() : null);
+        // Checks the field again, so its error goes away once it is filled in.
+        if (ValueExpression != null) Form?.NotifyFieldChanged(FieldIdentifier.Create(ValueExpression));
+    }
 }

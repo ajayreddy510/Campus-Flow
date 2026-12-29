@@ -101,6 +101,7 @@ a.stat:hover { border-color: var(--brand); }
 .file-row { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: center; } .file-row > span { min-width: 0; overflow-wrap: anywhere; } .file-row small { display: block; }
 .stack > section { min-width: 0; } td select { min-width: 170px; }
 /* Contains the hidden header labels, which would otherwise widen the page. */ .table-wrap { position: relative; }
+.pick-list { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; padding: 12px; }
 .pick-card { border-color: var(--call); } .slot-day { display: grid; gap: 8px; }
 .link-btn { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer; }
 

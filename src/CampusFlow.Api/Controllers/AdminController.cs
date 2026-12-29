@@ -7,9 +7,17 @@ using Microsoft.AspNetCore.Mvc;
 namespace CampusFlow.Api.Controllers;
 
 [ApiController, Route("api/v1/admin"), Authorize(Policies.Staff)]
-public class AdminController(AdminService admin, DashboardService dashboards, BroadcastService broadcasts, NotificationService notifications, ResumeService resumes) : ControllerBase
+public class AdminController(AdminService admin, DashboardService dashboards, BroadcastService broadcasts, NotificationService notifications, ResumeService resumes, ReportService reports) : ControllerBase
 {
     [HttpGet("analytics")] public Task<AnalyticsDto> Analytics([FromQuery] int? year) => dashboards.AnalyticsAsync(year);
+
+    [HttpGet("reports/placement")] public Task<PlacementReportDto> Report([FromQuery] int? year, [FromQuery] string? department) => reports.BuildAsync(year, department);
+    [HttpGet("reports/placement/export")]
+    public async Task<IActionResult> ExportReport([FromQuery] int? year, [FromQuery] string? department)
+    {
+        var (content, name) = await reports.ExportAsync(year, department);
+        return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
+    }
 
     [HttpGet("students")]
     public Task<PagedResult<StudentAccountDto>> Students([FromQuery] string? search, [FromQuery] string? department, [FromQuery] int? year, [FromQuery] int page = 1) =>

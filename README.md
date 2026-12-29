@@ -30,6 +30,7 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Student accounts one at a time or by import, with activation and reset links
 - Broadcasts to all students, a department or year, a drive's candidates, or those yet to respond
 - Placement overview by department and year
+- **Reports**: placement figures by department, graduation year, company and package, as an Excel workbook or a printed page or PDF
 
 **Admins** can also manage staff accounts.
 
@@ -135,6 +136,12 @@ Sample courses are added only with the rest of the sample data, to an empty data
 - An offer left unanswered at its deadline stays open to the officer, who can give more time or withdraw it.
 - While a student holds an offer, their stage result cannot be changed and the drive cannot be cancelled.
 - To upload many letters at once, put each roll number in its file name, such as `23CF001 offer.pdf`.
+
+## Placement reports
+
+- Figures cover active accounts, and follow the placement rule under Offers. They always match the overview.
+- Average, median and highest package count every offer held, so a student with two offers counts twice.
+- The Excel workbook also lists every student and every offer. It holds names, emails and pay, so share it with care.
 
 ## How it is organised
 

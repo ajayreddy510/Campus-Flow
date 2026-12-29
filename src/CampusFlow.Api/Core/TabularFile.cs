@@ -101,10 +101,21 @@ public static class TabularFile
         return rows;
     }
 
-    public static byte[] ToXlsx(string sheet, string[] headers, IEnumerable<object?[]> rows)
+    public record Sheet(string Name, string[] Headers, IEnumerable<object?[]> Rows);
+
+    public static byte[] ToXlsx(string sheet, string[] headers, IEnumerable<object?[]> rows) => ToXlsx(new Sheet(sheet, headers, rows));
+
+    public static byte[] ToXlsx(params Sheet[] sheets)
     {
         using var book = new XLWorkbook();
-        var ws = book.AddWorksheet(sheet);
+        foreach (var s in sheets) Fill(book.AddWorksheet(s.Name), s.Headers, s.Rows);
+        using var ms = new MemoryStream();
+        book.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    private static void Fill(IXLWorksheet ws, string[] headers, IEnumerable<object?[]> rows)
+    {
         for (var c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).SetValue(headers[c]).Style.Font.SetBold();
         var r = 2;
         foreach (var row in rows)
@@ -114,8 +125,5 @@ public static class TabularFile
         }
         ws.SheetView.FreezeRows(1);
         for (var c = 1; c <= headers.Length; c++) ws.Column(c).Width = 20;
-        using var ms = new MemoryStream();
-        book.SaveAs(ms);
-        return ms.ToArray();
     }
 }

@@ -30,6 +30,7 @@ services.AddScoped<AnalyticsRepository>();
 services.AddScoped<TrainingRepository>();
 services.AddScoped<InterviewSlotRepository>();
 services.AddScoped<OfferRepository>();
+services.AddScoped<ReportRepository>();
 
 services.AddScoped<NotificationService>();
 services.AddScoped<AuthService>();
@@ -38,6 +39,7 @@ services.AddScoped<StageImportService>();
 services.AddScoped<SchedulingService>();
 services.AddScoped<ResumeService>();
 services.AddScoped<OfferService>();
+services.AddScoped<ReportService>();
 services.AddScoped<AssessmentService>();
 services.AddScoped<InterviewService>();
 services.AddScoped<TrainingService>();

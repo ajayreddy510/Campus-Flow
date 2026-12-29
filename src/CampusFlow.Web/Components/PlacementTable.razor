@@ -1,0 +1,14 @@
+@* Placement figures, one group per row, with the total last. *@
+<div class="table-wrap"><table class="table num-table">
+    <thead><tr><th>@Heading</th><th>Students</th><th>Took part</th><th>Placed</th><th>Placed %</th><th>Offers held</th><th>Accepted</th><th>Average LPA</th><th>Median LPA</th><th>Highest LPA</th></tr></thead>
+    <tbody>@foreach (var r in Rows) { <tr>@Cells(r)</tr> }</tbody>
+    @if (Rows.Count > 1) { <tfoot><tr>@Cells(Total)</tr></tfoot> }
+</table></div>
+@code {
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    [Parameter, EditorRequired] public List<PlacementRowDto> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public PlacementRowDto Total { get; set; } = null!;
+    private static string Num(double? v) => v == null ? "–" : Fmt.Num(v.Value);
+
+    private static RenderFragment Cells(PlacementRowDto r) => @<text><th scope="row">@r.Label</th><td>@r.Students</td><td>@r.TookPart</td><td>@r.Placed</td><td>@Fmt.Num(r.Rate)</td><td>@r.Offers</td><td>@r.Accepted</td><td>@Num(r.Average)</td><td>@Num(r.Median)</td><td>@Num(r.Highest)</td></text>;
+}

@@ -1,0 +1,77 @@
+@page "/manage/reports"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+@inject IJSRuntime Js
+<PageTitle>Placement report · CampusFlow</PageTitle>
+<div class="page-head">
+    <div class="grow">
+        <h1 tabindex="-1">Placement report</h1>
+        <p>@Scope</p>
+        @if (_r != null) { <p class="print-only">@_r.College. Generated on @Fmt.Day(_r.GeneratedAt).</p> }
+    </div>
+    <div class="actions no-print">
+        <button type="button" class="btn" disabled="@(Busy || Loading || LoadError != null)" @onclick="@(() => Js.InvokeVoidAsync("campusflow.print").AsTask())"><Icon Name="report" />Print or save as PDF</button>
+        <button type="button" class="btn btn-primary" disabled="@(Busy || Loading || LoadError != null)" @onclick="@(() => Run(() => Api.Download("admin/reports/placement/export" + Query, "placement-report.xlsx")))"><Icon Name="download" />Download Excel</button>
+    </div>
+</div>
+@if (_r != null)
+{
+    <div class="filters no-print">
+        <label class="select-inline">Class of <select value="@_year" @onchange="ChangeYear"><option value="">All years</option>@foreach (var y in _r.Years) { <option value="@y">@y</option> }</select></label>
+        <label class="select-inline">Department <select value="@_department" @onchange="ChangeDepartment"><option value="">All departments</option>@foreach (var d in _r.Departments) { <option value="@d">@d</option> }</select></label>
+    </div>
+}
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @{ var t = _r!.Total; }
+    @if (t.Students == 0) { <Empty Icon="report" Title="No students match" Text="Choose another year or department." /> }
+    else
+    {
+        <div class="stats">
+            <div class="stat"><b>@Fmt.Num(t.Rate)%</b><span>placed, @t.Placed of @t.Students students</span></div>
+            <div class="stat"><b>@t.TookPart</b><span>took part in at least one drive</span></div>
+            <div class="stat"><b>@t.Offers</b><span>@(t.Offers == 1 ? "offer" : "offers") held, @t.Accepted accepted</span></div>
+            <div class="stat"><b>@Lpa(t.Average)</b><span>average package@(t.Average == null ? "" : $", median {Lpa(t.Median)}, highest {Lpa(t.Highest)}")</span></div>
+        </div>
+        <div class="stack">
+            @if (_department == "")
+            {
+                <section class="card"><h2>By department</h2><PlacementTable Heading="Department" Rows="_r.ByDepartment" Total="t" /></section>
+            }
+            @if (_year == null)
+            {
+                <section class="card"><h2>By graduation year</h2><PlacementTable Heading="Class of" Rows="_r.ByYear" Total="t" /></section>
+            }
+            <div class="grid-2">
+                @if (_department == "") { <section class="card"><h2>Placement rate by department</h2><Bars Caption="Placement rate by department" Max="100" Items="@_r.ByDepartment.Select(d => new Bars.Item(d.Label, d.Rate, $"{Fmt.Num(d.Rate)}%"))" /></section> }
+                <section class="card"><h2>Offers by package</h2><Bars Caption="Offers by package" Items="@_r.Packages.Select(p => new Bars.Item(p.Label, p.Value, p.Value.ToString()))" />
+                    @if (_r.OffersWithoutPackage > 0) { <p class="muted">@Fmt.Plural(_r.OffersWithoutPackage, "offer has", "offers have") no yearly package and @(_r.OffersWithoutPackage == 1 ? "is" : "are") left out.</p> }</section>
+            </div>
+            <section class="card">
+                <h2>By company</h2>
+                @if (_r.Companies.Count == 0) { <p class="muted">None of these students has registered for a drive yet.</p> }
+                else
+                {
+                    <div class="table-wrap"><table class="table num-table">
+                        <thead><tr><th>Company</th><th>Role</th><th>Registered</th><th>Offers held</th><th>Accepted</th><th>Highest</th></tr></thead>
+                        <tbody>@foreach (var c in _r.Companies) { <tr><td><a href="/manage/drives/@c.DriveId">@c.Company</a></td><td>@c.Role</td><td>@c.Registered</td><td>@c.Offers</td><td>@c.Accepted</td><td class="nowrap">@Lpa(c.Highest)</td></tr> }</tbody>
+                    </table></div>
+                }
+            </section>
+            <p class="muted">Active accounts only. A student is placed once selected, until they decline the offer or it is withdrawn. Package figures cover every offer held, so a student with two offers counts twice in them.</p>
+        </div>
+    }
+</AsyncView>
+@code {
+    private PlacementReportDto? _r;
+    private int? _year;
+    private string _department = "";
+
+    private string Query => $"?year={_year}&department={Uri.EscapeDataString(_department)}";
+    private string Scope => $"{(_year == null ? "All graduation years" : $"Class of {_year}")}, {(_department == "" ? "all departments" : _department)}";
+    private static string Lpa(double? v) => v == null ? "–" : $"₹{Fmt.Num(v.Value)} LPA";
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _r = await Api.Get<PlacementReportDto>("admin/reports/placement" + Query));
+    private Task ChangeYear(ChangeEventArgs e) { _year = int.TryParse(e.Value?.ToString(), out var y) ? y : null; return Fetch(); }
+    private Task ChangeDepartment(ChangeEventArgs e) { _department = e.Value?.ToString() ?? ""; return Fetch(); }
+}

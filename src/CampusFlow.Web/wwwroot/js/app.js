@@ -19,6 +19,8 @@ window.campusflow = {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+    // The report has its own print layout; browsers offer "Save as PDF" in the same dialog.
+    print() { window.print(); },
     async copy(text) {
         try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
     },

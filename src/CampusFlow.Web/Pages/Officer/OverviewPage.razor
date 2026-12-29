@@ -7,7 +7,7 @@
     <a class="btn btn-primary" href="/manage/drives/new"><Icon Name="plus" />New drive</a></div>
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
     <div class="stats">
-        <div class="stat"><b>@_d!.Placed <small>of @_d.Students</small></b><span>students placed@(_d.Students > 0 ? $" ({100 * _d.Placed / _d.Students}%)" : "")</span></div>
+        <div class="stat"><b>@_d!.Placed <small>of @_d.Students</small></b><span>students placed@(_d.Students > 0 ? $" ({Fmt.Num(Math.Round(100.0 * _d.Placed / _d.Students, 1))}%)" : "")</span></div>
         <div class="stat"><b>@_d.OpenDrives</b><span>drives open now, @_d.TotalDrives published in all</span></div>
         <div class="stat"><b>@_d.Registrations</b><span>registrations, @Fmt.Plural(_d.Offers, "offer") (@_d.OffersAccepted accepted)</span></div>
         <div class="stat"><b>@(_d.AveragePackage == null ? "–" : $"₹{Fmt.Num(_d.AveragePackage.Value)} LPA")</b><span>average package@(_d.HighestPackage == null ? "" : $", highest ₹{Fmt.Num(_d.HighestPackage.Value)} LPA")</span></div>

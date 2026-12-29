@@ -1,0 +1,76 @@
+@page "/training/{Id:int}"
+@page "/training/{Id:int}/{LessonId:int}"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>@(_d?.Title ?? "Training") · CampusFlow</PageTitle>
+<a class="back" href="/training">← Training</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head"><div class="grow"><h1 tabindex="-1">@_d!.Title</h1><p>@(_d.DriveName ?? Catalog.TopicName(_d.Topic)) · @Done of @_d.Lessons.Count lessons done</p></div>@if (Finished) { <Pill Tone="good"><Icon Name="check" Size="14" />Completed</Pill> }</div>
+    @if (_d.Description != null && Done == 0) { <p>@_d.Description</p> }
+    <div class="columns course-cols">
+        <div class="stack">
+            @if (_lesson is { } l)
+            {
+                <section class="card lesson" @key="l.Id">
+                    <h2>@l.Number. @l.Title</h2>
+                    @if (l.VideoUrl != null) { <LessonVideo Lesson="l" OnProgress="Watched" /> }
+                    @if (l.Notes != null) { <p class="prose">@l.Notes</p> }
+                    @if (l.ResourceUrl != null) { <p><a href="@l.ResourceUrl" target="_blank" rel="noopener noreferrer">Open the extra material</a></p> }
+                    <div class="actions">
+                        @if (IsDone(l)) { <span class="text-good done-mark"><Icon Name="check" />Lesson completed</span> }
+                        <span class="grow"></span>
+                        @if (Next is { } next && (IsDone(l) || l.VideoUrl != null)) { <a class="btn @(IsDone(l) ? "btn-primary" : "")" href="/training/@Id/@next.Id">Next lesson<Icon Name="arrow" /></a> }
+                        @if (l.VideoUrl == null && !IsDone(l)) { <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => FinishReading(l)">Mark as done</button> }
+                    </div>
+                </section>
+            }
+            @if (_d.Test is { } t && (Finished || t.BestPercent != null))
+            {
+                <section class="card">
+                    <div class="section-head"><div><h2>@(t.Passed ? "Test passed" : "Check what you learned")</h2>
+                        <p class="muted">@t.Title. @(t.BestPercent == null ? $"Pass at {Fmt.Num(t.PassPercent)}%." : $"Your best score is {Fmt.Num(t.BestPercent.Value)}%, and the pass mark is {Fmt.Num(t.PassPercent)}%.")</p></div>
+                        <a class="btn" href="/assessments">Go to assessments</a></div>
+                </section>
+            }
+        </div>
+        <aside class="card">
+            <h2>Lessons</h2>
+            <ol class="lesson-list">
+                @foreach (var x in _d.Lessons)
+                {
+                    <li><a href="/training/@Id/@x.Id" class="@(x.Id == _lesson?.Id ? "on" : "")" aria-current="@(x.Id == _lesson?.Id ? "true" : null)">
+                        <span class="node @(IsDone(x) ? "ok" : "")">@if (IsDone(x)) { <Icon Name="check" Size="14" /> } else { @x.Number }</span>
+                        <span class="grow"><strong>@x.Title</strong><small>@(x.VideoUrl == null ? "Reading" : x.DurationSeconds > 0 ? $"Video, {Fmt.Clock(x.DurationSeconds)}" : "Video")@(IsDone(x) ? "" : x.Progress != null ? ", in progress" : "")</small>@if (IsDone(x)) { <span class="sr-only">Completed</span> }</span>
+                    </a></li>
+                }
+            </ol>
+        </aside>
+    </div>
+</AsyncView>
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public int? LessonId { get; set; }
+    private LearnDto? _d;
+    private LessonDto? _lesson;
+    private int Done => _d!.Lessons.Count(IsDone);
+    private bool Finished => _d!.Lessons.Count > 0 && Done == _d.Lessons.Count;
+    private LessonDto? Next => _d!.Lessons.FirstOrDefault(l => l.Number == _lesson!.Number + 1);
+    private static bool IsDone(LessonDto l) => l.Progress?.Completed == true;
+
+    protected override Task OnParametersSetAsync() { if (_d?.Id != Id) return Fetch(); Pick(); return Task.CompletedTask; }
+    private Task Fetch() => Load(async () => { _d = await Api.Get<LearnDto>($"training/{Id}/learn"); Pick(); });
+    private void Pick() => _lesson = _d!.Lessons.FirstOrDefault(l => l.Id == LessonId) ?? _d.Lessons.FirstOrDefault(l => !IsDone(l)) ?? _d.Lessons.FirstOrDefault();
+
+    private void Watched((int LessonId, LessonProgressDto Progress) x) => Replace(x.LessonId, x.Progress);
+    private Task FinishReading(LessonDto l) => Run(async () => Replace(l.Id, await Api.Post<LessonProgressDto>($"training/lessons/{l.Id}/complete")));
+
+    private void Replace(int id, LessonProgressDto progress)
+    {
+        var i = _d!.Lessons.FindIndex(l => l.Id == id);
+        if (i < 0) return;
+        _d.Lessons[i] = _d.Lessons[i] with { Progress = progress };
+        if (_lesson?.Id == id) _lesson = _d.Lessons[i];
+        if (Finished && !_celebrated) { _celebrated = true; Toasts.Success("Course completed."); }
+    }
+    private bool _celebrated;
+}

@@ -27,6 +27,7 @@ services.AddScoped<DriveRepository>();
 services.AddScoped<DriveRegistrationRepository>();
 services.AddScoped<AssessmentRepository>();
 services.AddScoped<AnalyticsRepository>();
+services.AddScoped<TrainingRepository>();
 
 services.AddScoped<NotificationService>();
 services.AddScoped<AuthService>();
@@ -34,6 +35,7 @@ services.AddScoped<PlacementDriveService>();
 services.AddScoped<StageImportService>();
 services.AddScoped<AssessmentService>();
 services.AddScoped<InterviewService>();
+services.AddScoped<TrainingService>();
 services.AddScoped<AdminService>();
 services.AddScoped<BroadcastService>();
 services.AddScoped<DashboardService>();

@@ -42,6 +42,19 @@ public static class DatabaseSetup
     public static async Task PrepareAsync(AppDbContext db)
     {
         if (db.Database.IsNpgsql()) await db.Database.MigrateAsync();
-        else await db.Database.EnsureCreatedAsync();
+        else if (!await db.Database.EnsureCreatedAsync()) await AddMissingTablesAsync(db);
+    }
+
+    /// <summary>
+    /// Migrations target PostgreSQL, so a local SQLite file made by an older version gets its new tables here.
+    /// Changed columns are not handled: delete the file to start again.
+    /// </summary>
+    private static async Task AddMissingTablesAsync(AppDbContext db)
+    {
+        var script = db.Database.GenerateCreateScript()
+            .Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ")
+            .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ")
+            .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ");
+        await db.Database.ExecuteSqlRawAsync(script.Replace("{", "{{").Replace("}", "}}"));
     }
 }

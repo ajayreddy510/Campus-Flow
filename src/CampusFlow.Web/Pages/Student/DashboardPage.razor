@@ -27,6 +27,7 @@
                     <a class="card app-row" href="/drives/@a.DriveId"><div class="app-row-head"><strong>@a.CompanyName</strong><span class="muted">@a.RoleTitle</span><Pill Tone="@Fmt.Tone(a.Registration.Status)">@Fmt.Name(a.Registration.Status)</Pill></div><StageTrack Compact Stages="a.Stages" Registration="a.Registration" /></a>
                 }
             </section>
+            <SuggestedTraining IncludeStarted />
         </div>
         <aside class="stack">
             <section class="card">

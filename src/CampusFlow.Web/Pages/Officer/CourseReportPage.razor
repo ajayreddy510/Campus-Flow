@@ -1,0 +1,34 @@
+@page "/manage/training/{Id:int}/report"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Training progress · CampusFlow</PageTitle>
+<a class="back" href="/manage/training">← Training</a>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <div class="page-head"><div class="grow"><h1 tabindex="-1">@_r!.Title</h1><p>@(_r.LastReminderAt == null ? "No reminder sent yet" : $"Last reminder {Fmt.Ago(_r.LastReminderAt.Value)}")</p></div>
+        <button type="button" class="btn" disabled="@(Busy || _r.Rows.Count == 0)" @onclick="@(() => Run(() => Api.Download($"training/{Id}/report/export", "training.xlsx")))"><Icon Name="download" />Export</button>
+        @if (_r.Status == CourseStatus.Published && _r.Completed < _r.Assigned) { <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="Remind"><Icon Name="bell" />Remind those not finished</button> }</div>
+    <div class="stats">
+        <div class="stat"><b>@_r.Assigned</b><span>students can take it</span></div><div class="stat"><b>@_r.Completed</b><span>completed</span></div>
+        <div class="stat"><b>@(_r.Started - _r.Completed)</b><span>in progress</span></div><div class="stat @(_r.Assigned > _r.Started ? "stat-call" : "")"><b>@(_r.Assigned - _r.Started)</b><span>not started</span></div>
+    </div>
+    @if (_r.Started > 0) { <section class="card"><h2>Students who completed each lesson</h2><Bars Caption="Students who completed each lesson" Max="@_r.Assigned" Items="@_r.Lessons.Select(l => new Bars.Item($"{l.Number}. {l.Title}", l.Completed, $"{l.Completed} of {_r.Assigned}"))" /></section> }
+    @if (_r.Rows.Count == 0) { <Empty Icon="users" Title="No students yet" Text="No one matches this course's drive, department and year settings." /> }
+    else
+    {
+        <div class="filters"><label class="search"><Icon Name="search" /><span class="sr-only">Search students</span><input type="search" placeholder="Name or roll number" @bind="_search" @bind:event="oninput" /></label>
+            <label class="select-inline">Show <select @bind="_show"><option value="">Everyone</option><option>Not started</option><option>In progress</option><option>Completed</option></select></label></div>
+        <div class="table-wrap card flush"><table class="table"><thead><tr><th>Student</th><th>Department</th><th>Status</th><th>Lessons</th>@if (_r.TestTitle != null) { <th>@_r.TestTitle</th> }<th>Last activity</th></tr></thead>
+            <tbody>@foreach (var x in Shown) { <tr @key="x.StudentId"><td><strong>@x.FullName</strong><br /><span class="muted">@x.RollNumber</span></td><td>@x.Department</td><td><Pill Tone="@(x.Completed ? "good" : x.LastActivity == null ? "warn" : "info")">@State(x)</Pill></td><td class="nowrap">@x.LessonsDone of @_r.LessonCount</td>@if (_r.TestTitle != null) { <td>@(x.TestPercent == null ? "Not taken" : $"{Fmt.Num(x.TestPercent.Value)}%")</td> }<td class="nowrap">@(x.LastActivity == null ? "–" : Fmt.Ago(x.LastActivity.Value))</td></tr> }</tbody></table></div>
+    }
+</AsyncView>
+@code {
+    [Parameter] public int Id { get; set; }
+    private CourseReportDto? _r;
+    private string _search = "", _show = "";
+    private static string State(LearnerRow x) => x.Completed ? "Completed" : x.LastActivity == null ? "Not started" : "In progress";
+    private IEnumerable<LearnerRow> Shown => _r!.Rows.Where(x => (_show == "" || State(x) == _show) && $"{x.FullName} {x.RollNumber}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _r = await Api.Get<CourseReportDto>($"training/{Id}/report");
+    private Task Remind() => Run(async () => { var n = (await Api.Post<CountDto>($"training/{Id}/remind")).Count; await Refresh(); Toasts.Success($"Reminder sent to {Fmt.Plural(n, "student")}."); });
+}

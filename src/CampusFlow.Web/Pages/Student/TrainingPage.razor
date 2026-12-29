@@ -1,0 +1,27 @@
+@page "/training"
+@attribute [Authorize(Roles = "Student")]
+@inherits PageBase
+<PageTitle>Training · CampusFlow</PageTitle>
+<div class="page-head"><div><h1 tabindex="-1">Training</h1><p>Recorded sessions to watch in your own time. Your place is saved.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_all.Count == 0) { <Empty Icon="play" Title="No training yet" Text="Courses from your placement office will show here." /> }
+    else
+    {
+        <div class="filters">
+            <label class="search"><Icon Name="search" /><span class="sr-only">Search training</span><input type="search" placeholder="Course title" @bind="_search" @bind:event="oninput" /></label>
+            <label class="select-inline">Topic <select @bind="_topic"><option value="">All</option>@foreach (var t in Catalog.TrainingTopics.Where(t => _all.Any(c => c.Topic == t.Id))) { <option value="@t.Id">@t.Name</option> }</select></label>
+        </div>
+        @if (Shown.Count == 0) { <Empty Icon="play" Title="No courses match" Text="Clear the search or pick another topic." /> }
+        @foreach (var (title, items) in new[] { ("Recommended for you", Shown.Where(c => c.Reason != null)), ("Courses", Shown.Where(c => c.Reason == null && !c.Completed)), ("Completed", Shown.Where(c => c.Completed)) })
+        {
+            @if (items.Any()) { <section class="stack"><h2>@title</h2><div class="tracks">@foreach (var c in items) { <CourseCard Course="c" @key="c.Id" /> }</div></section> }
+        }
+    }
+</AsyncView>
+@code {
+    private List<CourseSummaryDto> _all = [];
+    private string _search = "", _topic = "";
+    private List<CourseSummaryDto> Shown => _all.Where(c => (_topic == "" || c.Topic == _topic) && c.Title.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _all = await Api.Get<List<CourseSummaryDto>>("training"));
+}

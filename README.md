@@ -11,6 +11,7 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Drive list and details, with each eligibility rule checked against their record
 - Register, withdraw or mark "not interested", then follow each selection stage
 - Timed assessments that save as you go and submit themselves when time runs out
+- Recorded training courses that save your place, with suggestions based on weak test and mock interview results
 - Mock interviews by voice or typing, with rule-based feedback and model answers
 - Notifications in the app, by email and as browser alerts
 
@@ -19,6 +20,7 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - **Responses** view: eligible, seen, registered, not interested and no response, with one-click reminders
 - Update stages in bulk, or import results from Excel or CSV with a row-by-row check before saving
 - Assessment builder with five question types, negative marking, attempt limits and result reports
+- Training courses built from YouTube links, video files or notes, with a progress report, export and reminders
 - Student accounts one at a time or by import, with activation and reset links
 - Broadcasts to all students, a department or year, a drive's candidates, or those yet to respond
 - Placement overview by department and year
@@ -100,6 +102,17 @@ Without email, everything still works: staff copy activation and reset links fro
 - Render's free service sleeps when idle. The first request after that can take about a minute, and the site says so while it waits.
 - Reminders, automatic closing and message delivery pause while the service sleeps and catch up when it wakes.
 - Render deletes free databases after a limited period. Use a paid plan or another PostgreSQL host for real data.
+
+## Training videos
+
+Paste a YouTube link into a lesson, or an https link to an MP4 or WebM file. The editor checks that the video plays and reads its length.
+
+- **YouTube:** unlisted videos work and stay out of search, but anyone with the link can watch them. Private videos do not play. The owner must allow embedding.
+- **Your own files:** the server holding them must support range requests, or students cannot skip or resume. Do not store videos on Render: its free disk is wiped on every deploy.
+- **Completion:** a lesson completes once 90% has been watched. Skipping ahead does not count, and the API limits progress to twice real time.
+- **Suggestions:** a course is suggested to students who score below the pass mark in its related assessment, whose last mock interview on its topic scored under 6 out of 10, or who are candidates of its drive.
+
+Sample courses are added only with the rest of the sample data, to an empty database. An existing site starts with an empty Training page.
 
 ## How it is organised
 

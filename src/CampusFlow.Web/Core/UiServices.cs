@@ -101,6 +101,10 @@ public static class Fmt
     public static string Num(double v) => v.ToString("0.##", En);
     public static string Plural(int n, string one, string? many = null) => n == 1 ? $"1 {one}" : $"{n} {many ?? one + "s"}";
 
+    /// <summary>A place in a video, such as 3:05 or 1:02:09.</summary>
+    public static string Clock(int seconds) => TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", En);
+    public static string Length(int seconds) => seconds < 3600 ? $"{Math.Max(1, seconds / 60)} min" : $"{seconds / 3600} h {seconds % 3600 / 60} min";
+
     public static string Name(JobType t) => t switch { JobType.FullTime => "Full time", JobType.Internship => "Internship", _ => "Internship + full time" };
     public static string Name(RegistrationStatus s) => s == RegistrationStatus.InProgress ? "In progress" : s.ToString();
     public static string Name(QuestionType t) => t switch
@@ -111,5 +115,6 @@ public static class Fmt
     public static string Tone(DriveStatus s) => s switch { DriveStatus.Open => "good", DriveStatus.Draft => "muted", DriveStatus.Cancelled => "bad", DriveStatus.Completed => "info", _ => "warn" };
     public static string Tone(RegistrationStatus s) => s switch { RegistrationStatus.Selected => "good", RegistrationStatus.Rejected => "bad", RegistrationStatus.Withdrawn => "muted", _ => "info" };
     public static string Tone(StageOutcome s) => s switch { StageOutcome.Selected or StageOutcome.Cleared => "good", StageOutcome.Rejected or StageOutcome.Absent => "bad", _ => "info" };
+    public static string Tone(CourseStatus s) => s switch { CourseStatus.Published => "good", CourseStatus.Draft => "muted", _ => "warn" };
     public static string Tone(AssessmentStatus s) => s switch { AssessmentStatus.Published => "good", AssessmentStatus.Draft => "muted", _ => "warn" };
 }

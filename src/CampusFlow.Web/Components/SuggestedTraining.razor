@@ -1,0 +1,21 @@
+@* Shows nothing when there is nothing to suggest, or when suggestions cannot load: the page around it matters more. *@
+@inject ApiClient Api
+@if (_items.Count > 0)
+{
+    <section class="stack">
+        <div class="section-head"><h2>@Title</h2><a href="/training">All training</a></div>
+        <div class="tracks">@foreach (var c in _items) { <CourseCard Course="c" @key="c.Id" /> }</div>
+    </section>
+}
+@code {
+    [Parameter] public string Title { get; set; } = "Training for you";
+    /// <summary>Also lists courses the student has started but not finished.</summary>
+    [Parameter] public bool IncludeStarted { get; set; }
+    private List<CourseSummaryDto> _items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = (await Api.Get<List<CourseSummaryDto>>("training")).Where(c => !c.Completed && (c.Reason != null || IncludeStarted && c.Started)).Take(2).ToList(); }
+        catch (ApiError) { }
+    }
+}

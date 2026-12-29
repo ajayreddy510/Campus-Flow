@@ -76,8 +76,8 @@
     {
         if (IsStudent)
             return [("dashboard", "home", "Dashboard", false), ("drives", "briefcase", "Placement drives", false), ("applications", "route", "My applications", false),
-                ("assessments", "test", "Assessments", false), ("interviews", "mic", "Mock interviews", false), ("profile", "user", "Profile", false)];
-        List<(string, string, string, bool)> links = [("manage", "chart", "Overview", true), ("manage/drives", "briefcase", "Drives", false), ("manage/assessments", "test", "Assessments", false),
+                ("assessments", "test", "Assessments", false), ("training", "play", "Training", false), ("interviews", "mic", "Mock interviews", false), ("profile", "user", "Profile", false)];
+        List<(string, string, string, bool)> links = [("manage", "chart", "Overview", true), ("manage/drives", "briefcase", "Drives", false), ("manage/assessments", "test", "Assessments", false), ("manage/training", "play", "Training", false),
             ("manage/students", "users", "Students", false), ("manage/broadcasts", "send", "Broadcasts", false)];
         if (Session.User?.Role == UserRole.Admin) links.Add(("manage/staff", "shield", "Staff accounts", false));
         return links;

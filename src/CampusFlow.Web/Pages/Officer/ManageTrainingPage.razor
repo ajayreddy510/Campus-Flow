@@ -1,0 +1,38 @@
+@page "/manage/training"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Training · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Training</h1><p>Recorded courses. Students with weak results are pointed to the matching one.</p></div><a class="btn btn-primary" href="/manage/training/new"><Icon Name="plus" />New course</a></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_items.Count == 0) { <Empty Icon="play" Title="No courses yet" Text="Add lessons from YouTube links, notes or both, then publish to the students who need them." /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table">
+            <thead><tr><th>Course</th><th>Status</th><th>Topic</th><th>Lessons</th><th>Started by</th><th>Actions</th></tr></thead>
+            <tbody>
+                @foreach (var c in _items)
+                {
+                    <tr @key="c.Id"><td><a href="/manage/training/@c.Id"><strong>@c.Title</strong></a>@if (c.DriveName != null) { <br /><span class="muted">@c.DriveName</span> }</td><td><Pill Tone="@Fmt.Tone(c.Status)">@c.Status</Pill></td><td>@Catalog.TopicName(c.Topic)</td>
+                        <td class="nowrap">@c.LessonCount@(c.TotalSeconds >= 60 ? $" ({Fmt.Length(c.TotalSeconds)})" : "")</td><td class="nowrap">@Fmt.Plural(c.Learners, "student")</td>
+                        <td><div class="actions">
+                            @if (c.Status == CourseStatus.Published) { <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="() => SetStatus(c, CourseStatus.Archived)">Archive</button> }
+                            else { <button type="button" class="btn btn-sm" disabled="@(Busy || c.LessonCount == 0)" @onclick="() => SetStatus(c, CourseStatus.Published)">@(c.Status == CourseStatus.Draft ? "Publish" : "Republish")</button> }
+                            @if (c.Status != CourseStatus.Draft) { <a class="btn btn-sm" href="/manage/training/@c.Id/report">Progress</a> }
+                            @if (c.Learners == 0) { <button type="button" class="icon-btn" aria-label="@($"Delete {c.Title}")" @onclick="() => _delete = c"><Icon Name="trash" /></button> }
+                        </div></td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</AsyncView>
+@if (_delete != null) { <Confirm Title="Delete this course?" Message="@($"\"{_delete.Title}\" and its lessons will be removed. This cannot be undone.")" Action="Delete" Danger Busy="Busy" OnConfirm="Delete" OnCancel="() => _delete = null" /> }
+@code {
+    private List<CourseSummaryDto> _items = [];
+    private CourseSummaryDto? _delete;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _items = await Api.Get<List<CourseSummaryDto>>("training");
+    private Task SetStatus(CourseSummaryDto c, CourseStatus s) => Run(async () => { await Api.Post($"training/{c.Id}/status", new CourseStatusRequest { Status = s }); await Refresh(); },
+        s == CourseStatus.Archived ? "Archived. Students who started it can still finish." : c.Status == CourseStatus.Draft ? "Published. Students have been notified." : "Published again.");
+    private Task Delete() => Run(async () => { await Api.Delete($"training/{_delete!.Id}"); _delete = null; await Refresh(); }, "Course deleted.");
+}

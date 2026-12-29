@@ -11,6 +11,7 @@
         <p>@Fmt.Num(_r.Score) of @Fmt.Num(_r.MaxScore) marks. Pass mark @Fmt.Num(_r.PassPercent)%. Time taken @((int)(_r.SubmittedAt - _r.StartedAt).TotalMinutes) min.</p>
         @if (!_r.AnswersRevealed) { <p class="muted">Correct answers are hidden while attempts are still possible, or because the placement office turned them off.</p> }
     </section>
+    <SuggestedTraining Title="Training to help you improve" />
     <h2>Your answers</h2>
     <div class="stack">
         @foreach (var a in _r.Answers)

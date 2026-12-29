@@ -114,7 +114,7 @@ public static class Seeder
         db.DriveResponses.Add(new DriveResponse { DriveId = open1.Id, StudentId = students[10].Id, ViewedAt = now.AddHours(-10) });
         db.DriveResponses.Add(new DriveResponse { DriveId = open2.Id, StudentId = students[14].Id, ViewedAt = now.AddHours(-9), DeclinedAt = now.AddHours(-9), DeclineReason = "Looking for a core engineering role" });
 
-        db.Assessments.Add(new Assessment
+        var quiz = new Assessment
         {
             Title = "Programming fundamentals", Description = "A short check of C#, SQL and logic before the technical rounds.", DurationMinutes = 20, PassPercent = 50, NegativeMarkPercent = 25, MaxAttempts = 2,
             ShuffleQuestions = true, RevealAnswers = true, ClosesAt = now.AddDays(10), Status = AssessmentStatus.Published, CreatedById = officer.Id,
@@ -126,7 +126,30 @@ public static class Seeder
                 new Question { Order = 4, Type = QuestionType.Numeric, Text = "A train covers 180 km in 2.5 hours. What is its average speed in km/h?", CorrectText = "72", Marks = 2, Explanation = "180 ÷ 2.5 = 72." },
                 new Question { Order = 5, Type = QuestionType.ShortText, Text = "Which SQL clause filters groups after GROUP BY?", CorrectText = "HAVING|having clause", Marks = 1, Explanation = "WHERE filters rows before grouping; HAVING filters the groups." }
             ]
-        });
+        };
+        db.Assessments.Add(quiz);
+
+        db.Courses.AddRange(
+            new Course
+            {
+                Title = "SQL for placement tests", Description = "The joins and grouping questions that come up most in online assessments.", Topic = "dbms", Assessment = quiz,
+                Status = CourseStatus.Published, PublishedAt = now.AddDays(-2), CreatedById = officer.Id,
+                Lessons =
+                [
+                    new Lesson { Order = 1, Title = "How joins work", VideoUrl = "https://www.youtube.com/watch?v=2HVMiPPuPIM", Notes = "As you watch, note which rows each join keeps when there is no match on the other side." },
+                    new Lesson { Order = 2, Title = "WHERE and HAVING", Notes = "WHERE filters rows before they are grouped. HAVING filters the groups afterwards.\n\nSELECT department, COUNT(*)\nFROM students\nWHERE cgpa >= 7\nGROUP BY department\nHAVING COUNT(*) > 10;\n\nTry it: which departments have more than 10 students with a CGPA of 7 or above, and why can COUNT(*) not go in the WHERE clause?" }
+                ]
+            },
+            new Course
+            {
+                Title = "Introduce yourself with confidence", Description = "Prepare the answer that opens almost every interview.", Topic = "hr",
+                Status = CourseStatus.Published, PublishedAt = now.AddDays(-1), CreatedById = officer.Id,
+                Lessons =
+                [
+                    new Lesson { Order = 1, Title = "Answering \"Tell me about yourself\"", VideoUrl = "https://www.youtube.com/watch?v=rUhiG9sTNFc" },
+                    new Lesson { Order = 2, Title = "Write your own answer", Notes = "Write three short parts:\n\n1. Now: your degree and what you are focused on.\n2. Evidence: one project or internship, with a result.\n3. Next: why this role suits you.\n\nKeep it under two minutes, then practise it aloud in a mock interview." }
+                ]
+            });
         foreach (var s in students.Take(15))
             db.Notifications.Add(new Notification { UserId = s.Id, Title = "Welcome to CampusFlow", Body = "Drives you qualify for appear on your dashboard. Respond to each one before its deadline.", Type = NotificationType.General, Link = "/drives" });
         await db.SaveChangesAsync();

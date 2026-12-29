@@ -1,0 +1,17 @@
+<section class="card course">
+    <div><p class="muted">@Catalog.TopicName(Course.Topic)</p><h3>@Course.Title</h3></div>
+    <div class="stack">
+        @if (Course.Reason != null) { <p class="reason"><Icon Name="star" Size="16" /><span>@Course.Reason</span></p> }
+        @if (Course.Description != null) { <p>@Course.Description</p> }
+    </div>
+    <p class="muted">@Fmt.Plural(Course.LessonCount, "lesson")@(Course.TotalSeconds >= 60 ? $", {Fmt.Length(Course.TotalSeconds)} of video" : "")</p>
+    <div class="course-foot">
+        <a class="btn @(Course.Completed ? "" : "btn-primary")" href="/training/@Course.Id" aria-label="@($"{Action}: {Course.Title}")">@Action</a>
+        @if (Course.Completed) { <Pill Tone="good">Completed</Pill> }
+        else if (Course.Started) { <span class="muted">@Course.LessonsDone of @Course.LessonCount done</span> }
+    </div>
+</section>
+@code {
+    [Parameter, EditorRequired] public CourseSummaryDto Course { get; set; } = null!;
+    private string Action => Course.Completed ? "Review" : Course.Started ? "Continue" : "Start";
+}

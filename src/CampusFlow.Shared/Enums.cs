@@ -15,6 +15,8 @@ public enum AssessmentStatus { Draft, Published, Closed }
 
 public enum QuestionType { SingleChoice, MultipleChoice, TrueFalse, Numeric, ShortText }
 
-public enum NotificationType { General, Drive, Stage, Assessment, Broadcast }
+public enum NotificationType { General, Drive, Stage, Assessment, Broadcast, Training }
+
+public enum CourseStatus { Draft, Published, Archived }
 
 public enum BroadcastAudience { AllStudents, FilteredStudents, DriveRegistrants, DriveNoResponse }

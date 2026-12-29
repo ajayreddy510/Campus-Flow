@@ -28,11 +28,14 @@ services.AddScoped<DriveRegistrationRepository>();
 services.AddScoped<AssessmentRepository>();
 services.AddScoped<AnalyticsRepository>();
 services.AddScoped<TrainingRepository>();
+services.AddScoped<InterviewSlotRepository>();
 
 services.AddScoped<NotificationService>();
 services.AddScoped<AuthService>();
 services.AddScoped<PlacementDriveService>();
 services.AddScoped<StageImportService>();
+services.AddScoped<SchedulingService>();
+services.AddScoped<ResumeService>();
 services.AddScoped<AssessmentService>();
 services.AddScoped<InterviewService>();
 services.AddScoped<TrainingService>();

@@ -5,7 +5,7 @@ using CampusFlow.Shared;
 
 namespace CampusFlow.Api.Services;
 
-public class DashboardService(UserRepository users, DriveRepository driveRepo, DriveRegistrationRepository registrations, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments)
+public class DashboardService(UserRepository users, DriveRepository driveRepo, DriveRegistrationRepository registrations, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling)
 {
     public async Task<StudentDashboardDto> StudentAsync(int studentId)
     {
@@ -19,14 +19,16 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, D
         var waiting = open.Where(d => !d.Declined && d.MyStatus is null or RegistrationStatus.Withdrawn).OrderBy(d => d.RegistrationDeadline).ToList();
         var active = applications.Where(a => a.Registration.Status is RegistrationStatus.Registered or RegistrationStatus.InProgress && a.DriveStatus is not (DriveStatus.Cancelled or DriveStatus.Completed)).ToList();
 
-        var upcoming = active.SelectMany(a => a.Stages.Where(x => x.ScheduledAt > now && x.Order >= (a.Stages.FirstOrDefault(c => c.Id == a.Registration.CurrentStageId)?.Order ?? 0))
+        // A stage with times to choose from has no date for this student yet.
+        var toBook = await scheduling.ToBookAsync(active, studentId);
+        var upcoming = active.SelectMany(a => a.Stages.Where(x => x.ScheduledAt > now && !toBook.Any(b => b.DriveId == a.DriveId && b.StageName == x.Name) && x.Order >= (a.Stages.FirstOrDefault(c => c.Id == a.Registration.CurrentStageId)?.Order ?? 0))
                 .Select(x => new UpcomingEventDto(x.ScheduledAt!.Value, x.Name, a.CompanyName, $"/drives/{a.DriveId}")))
             .Concat(tests.Where(t => t.ClosesAt > now && (t.CanStart || t.OpensAt > now)).Select(t => new UpcomingEventDto(t.ClosesAt!.Value, $"{t.Title} closes", t.DriveName ?? "Assessment", "/assessments")))
             .OrderBy(e => e.At).Take(6).ToList();
 
         return new(s.User.FullName, s.Department, s.Cgpa, applications.Any(a => a.Registration.Status == RegistrationStatus.Selected),
             open.Count, waiting.Count, active.Count, applications.Count(a => a.Registration.Status == RegistrationStatus.Selected),
-            waiting.Take(4).ToList(), applications.Where(a => a.Registration.Status != RegistrationStatus.Withdrawn).Take(4).ToList(), tests.Where(t => t.CanStart).Take(4).ToList(), upcoming);
+            waiting.Take(4).ToList(), applications.Where(a => a.Registration.Status != RegistrationStatus.Withdrawn).Take(4).ToList(), tests.Where(t => t.CanStart).Take(4).ToList(), upcoming, toBook);
     }
 
     public async Task<AnalyticsDto> AnalyticsAsync(int? year)

@@ -111,6 +111,12 @@ public static class Seeder
         Register(done, 9, (0, StageOutcome.Cleared), (1, StageOutcome.Selected));
         Register(done, 8, (0, StageOutcome.Cleared), (1, StageOutcome.Selected));
         Register(done, 3, (0, StageOutcome.Cleared), (1, StageOutcome.Rejected));
+        // Ten in the morning in India, five days from now, with two panels.
+        var firstInterview = DateTime.SpecifyKind(now.Date, DateTimeKind.Utc).AddDays(5).AddHours(4.5);
+        closed.Stages[1].ScheduledAt = firstInterview;
+        foreach (var place in new[] { "Placement block, Room 1", "Placement block, Room 2" })
+            for (var i = 0; i < 4; i++)
+                db.InterviewSlots.Add(new InterviewSlot { DriveId = closed.Id, StageId = closed.Stages[1].Id, StartsAt = firstInterview.AddMinutes(i * 40), DurationMinutes = 30, Place = place });
         db.DriveResponses.Add(new DriveResponse { DriveId = open1.Id, StudentId = students[10].Id, ViewedAt = now.AddHours(-10) });
         db.DriveResponses.Add(new DriveResponse { DriveId = open2.Id, StudentId = students[14].Id, ViewedAt = now.AddHours(-9), DeclinedAt = now.AddHours(-9), DeclineReason = "Looking for a core engineering role" });
 

@@ -454,6 +454,51 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("Interviews");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.InterviewSlot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DriveId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int?>("RegistrationId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("ReminderSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("StageId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriveId");
+
+                    b.HasIndex("RegistrationId");
+
+                    b.HasIndex("StartsAt");
+
+                    b.HasIndex("StageId", "RegistrationId")
+                        .IsUnique();
+
+                    b.ToTable("InterviewSlots");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.Lesson", b =>
                 {
                     b.Property<int>("Id")
@@ -819,6 +864,31 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.ResumeFile", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("StudentId");
+
+                    b.ToTable("Resumes");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.StageEvent", b =>
                 {
                     b.Property<int>("Id")
@@ -1128,6 +1198,32 @@ namespace CampusFlow.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.InterviewSlot", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.PlacementDrive", "Drive")
+                        .WithMany()
+                        .HasForeignKey("DriveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CampusFlow.Api.Models.DriveRegistration", "Registration")
+                        .WithMany()
+                        .HasForeignKey("RegistrationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CampusFlow.Api.Models.DriveStage", "Stage")
+                        .WithMany()
+                        .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Drive");
+
+                    b.Navigation("Registration");
+
+                    b.Navigation("Stage");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.Lesson", b =>
                 {
                     b.HasOne("CampusFlow.Api.Models.Course", null)
@@ -1190,6 +1286,15 @@ namespace CampusFlow.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.ResumeFile", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.StudentProfile", null)
+                        .WithOne()
+                        .HasForeignKey("CampusFlow.Api.Models.ResumeFile", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CampusFlow.Api.Models.StageEvent", b =>

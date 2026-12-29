@@ -172,7 +172,8 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     public async Task<StudentProfileDto> ProfileAsync(int studentId)
     {
         var s = await users.FindStudentAsync(studentId) ?? throw ApiException.NotFound("Profile");
-        return new(Academic(s), new ProfileForm { Phone = s.Phone, Skills = s.Skills, ResumeUrl = s.ResumeUrl, LinkedInUrl = s.LinkedInUrl, GitHubUrl = s.GitHubUrl }, await users.IsPlacedAsync(studentId));
+        return new(Academic(s), new ProfileForm { Phone = s.Phone, Skills = s.Skills, ResumeUrl = s.ResumeUrl, LinkedInUrl = s.LinkedInUrl, GitHubUrl = s.GitHubUrl }, await users.IsPlacedAsync(studentId),
+            await db.Resumes.Where(r => r.StudentId == studentId).Select(r => new ResumeFileDto(r.FileName, r.Size, r.UploadedAt)).FirstOrDefaultAsync());
     }
 
     public async Task UpdateProfileAsync(int studentId, ProfileForm f)

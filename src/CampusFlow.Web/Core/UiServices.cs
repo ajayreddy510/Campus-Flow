@@ -78,6 +78,10 @@ public static class Fmt
     public static string When(DateTime? utc) => utc == null ? "To be announced" : utc.Value.ToLocalTime().ToString("ddd d MMM, h:mm tt", En);
     public static string Day(DateTime? utc) => utc == null ? "To be announced" : utc.Value.ToLocalTime().ToString("d MMM yyyy", En);
 
+    public static string Time(DateTime utc) => utc.ToLocalTime().ToString("h:mm tt", En);
+    /// <summary>Takes a date that is already local.</summary>
+    public static string Weekday(DateTime local) => local.ToString("dddd d MMMM", En);
+
     public static string Ago(DateTime utc)
     {
         var d = DateTime.UtcNow - utc;

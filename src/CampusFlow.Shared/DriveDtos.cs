@@ -80,7 +80,7 @@ public class DriveStatusRequest { public DriveStatus Status { get; set; } }
 public record CandidateDto(
     int RegistrationId, int StudentId, string FullName, string Email, string RollNumber, string Department,
     int GraduationYear, double Cgpa, string? ResumeUrl, RegistrationStatus Status, int? CurrentStageId,
-    string? CurrentStageName, StageOutcome? CurrentOutcome, DateTime RegisteredAt);
+    string? CurrentStageName, StageOutcome? CurrentOutcome, DateTime RegisteredAt, bool HasResumeFile);
 
 public class StageUpdateRequest
 {

@@ -39,6 +39,7 @@
             <label class="select-inline">Show <select @bind="_filter"><option value="">Everyone</option>@foreach (var s in Enum.GetValues<RegistrationStatus>()) { <option value="@s">@Fmt.Name(s)</option> }</select></label>
             <span class="grow"></span>
             <button type="button" class="btn" @onclick="@(() => _dialog = "message")"><Icon Name="send" />Message</button>
+            @if (WithResume > 0) { <button type="button" class="btn" disabled="@Busy" title="Uploaded resumes of candidates still in the running" @onclick="@(() => Run(() => Api.Download($"drives/{Id}/candidates/resumes", "resumes.zip")))"><Icon Name="download" />Resumes (@WithResume)</button> }
             <button type="button" class="btn" disabled="@(Busy || _candidates.Count == 0)" @onclick="Export"><Icon Name="download" />Export</button>
         </div>
         @if (_candidates.Count == 0) { <Empty Icon="users" Title="No registrations yet" Text="@(_d.Status == DriveStatus.Draft ? "Open the drive to announce it to eligible students." : "Check the Responses tab to see who is still to answer.")" /> }
@@ -64,13 +65,14 @@
                             <td>@if (c.Status != RegistrationStatus.Withdrawn) { <input type="checkbox" aria-label="@($"Select {c.FullName}")" checked="@_picked.Contains(c.RegistrationId)" @onchange="() => Pick(c.RegistrationId)" /> }</td>
                             <td><strong>@c.FullName</strong><br /><span class="muted">@c.RollNumber</span></td><td>@c.Department</td><td>@Fmt.Num(c.Cgpa)</td>
                             <td><Pill Tone="@Fmt.Tone(c.Status)">@Fmt.Name(c.Status)</Pill></td><td>@(c.CurrentStageName == null ? "–" : $"{c.CurrentStageName}: {c.CurrentOutcome}")</td>
-                            <td>@if (c.ResumeUrl != null) { <a href="@c.ResumeUrl" target="_blank" rel="noopener noreferrer">Open</a> } else { <span class="muted">None</span> }</td>
+                            <td>@if (c.HasResumeFile) { <button type="button" class="link-btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"admin/students/{c.StudentId}/resume", $"{c.RollNumber}.pdf")))">Download</button> } else if (c.ResumeUrl != null) { <a href="@c.ResumeUrl" target="_blank" rel="noopener noreferrer">Open</a> } else { <span class="muted">None</span> }</td>
                         </tr>
                     }
                 </tbody>
             </table></div>
         }
     }
+    else if (_tab == "interviews") { <InterviewSchedule Drive="_d" Candidates="_candidates" /> }
     else if (_tab == "responses")
     {
         @if (_d.Status == DriveStatus.Draft) { <p class="note">This is a preview. @Fmt.Plural(_a!.Eligible, "student") will be told when you open the drive.</p> }
@@ -132,7 +134,7 @@
 @if (_dialog == "message") { <ManualBroadcastModal DriveId="Id" OnClose="CloseDialog" /> }
 @code {
     [Parameter] public int Id { get; set; }
-    private static readonly (string, string)[] Tabs = [("candidates", "Candidates"), ("responses", "Responses"), ("import", "Import results"), ("details", "Details")];
+    private static readonly (string, string)[] Tabs = [("candidates", "Candidates"), ("interviews", "Interviews"), ("responses", "Responses"), ("import", "Import results"), ("details", "Details")];
     private DriveDetailDto? _d;
     private AssuranceDto? _a;
     private List<CandidateDto> _candidates = [];
@@ -144,6 +146,8 @@
 
     private IEnumerable<CandidateDto> Shown => _candidates.Where(c => (_filter == "" || c.Status.ToString() == _filter) && $"{c.FullName} {c.RollNumber}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
     private IEnumerable<CandidateDto> Pickable => Shown.Where(c => c.Status != RegistrationStatus.Withdrawn);
+
+    private int WithResume => _candidates.Count(c => c.HasResumeFile && c.Status is not (RegistrationStatus.Withdrawn or RegistrationStatus.Rejected));
 
     protected override Task OnInitializedAsync() => Fetch();
     private Task Fetch() => Load(Refresh);

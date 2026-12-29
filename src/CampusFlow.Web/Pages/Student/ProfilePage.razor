@@ -2,7 +2,7 @@
 @attribute [Authorize(Roles = "Student")]
 @inherits PageBase
 <PageTitle>Profile · CampusFlow</PageTitle>
-<div class="page-head"><div><h1 tabindex="-1">Profile</h1><p>Recruiters receive your resume link with your registration.</p></div></div>
+<div class="page-head"><div><h1 tabindex="-1">Profile</h1><p>Keep your resume and contact details up to date for recruiters.</p></div></div>
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
     <div class="stack">
         <section class="card">
@@ -14,12 +14,13 @@
                 <div><dt>10th</dt><dd>@Fmt.Num(a.TenthPercent)%</dd></div><div><dt>12th / diploma</dt><dd>@Fmt.Num(a.TwelfthPercent)%</dd></div><div><dt>Active backlogs</dt><dd>@a.ActiveBacklogs</dd></div>
             </dl>
         </section>
+        <ResumeCard Resume="_p.Resume" ResumeChanged="r => _p = _p with { Resume = r }" />
         <section class="card">
             <h2>Contact and links</h2>
             <EditForm Model="_p.Profile" OnValidSubmit="Save" class="form-grid">
                 <DataAnnotationsValidator />
                 <div class="field"><label for="phone">Phone</label><InputText id="phone" type="tel" autocomplete="tel" @bind-Value="_p.Profile.Phone" /><ValidationMessage For="() => _p.Profile.Phone" /></div>
-                <div class="field"><label for="resume">Resume link</label><InputText id="resume" type="url" placeholder="https://" @bind-Value="Resume" /><ValidationMessage For="() => _p.Profile.ResumeUrl" /></div>
+                <div class="field"><label for="resume">Resume or portfolio link</label><InputText id="resume" type="url" placeholder="https://" @bind-Value="Resume" /><ValidationMessage For="() => _p.Profile.ResumeUrl" /></div>
                 <div class="field"><label for="li">LinkedIn</label><InputText id="li" type="url" placeholder="https://" @bind-Value="LinkedIn" /><ValidationMessage For="() => _p.Profile.LinkedInUrl" /></div>
                 <div class="field"><label for="gh">GitHub</label><InputText id="gh" type="url" placeholder="https://" @bind-Value="GitHub" /><ValidationMessage For="() => _p.Profile.GitHubUrl" /></div>
                 <div class="field span"><label for="skills">Skills</label><InputTextArea id="skills" rows="2" @bind-Value="_p.Profile.Skills" /><ValidationMessage For="() => _p.Profile.Skills" /></div>

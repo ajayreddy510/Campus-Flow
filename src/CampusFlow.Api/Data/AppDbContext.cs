@@ -26,6 +26,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
+    public DbSet<InterviewSlot> InterviewSlots => Set<InterviewSlot>();
+    public DbSet<ResumeFile> Resumes => Set<ResumeFile>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
@@ -76,6 +78,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => new { x.DriveId, x.StudentId });
             e.HasOne<PlacementDrive>().WithMany().HasForeignKey(x => x.DriveId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<StudentProfile>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<InterviewSlot>(e =>
+        {
+            e.Ignore(x => x.EndsAt);
+            e.Property(x => x.Place).HasMaxLength(300);
+            // One time per candidate and stage; free slots have no registration and do not count.
+            e.HasIndex(x => new { x.StageId, x.RegistrationId }).IsUnique();
+            e.HasIndex(x => x.StartsAt);
+            e.HasOne(x => x.Drive).WithMany().HasForeignKey(x => x.DriveId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Stage).WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Registration).WithMany().HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<ResumeFile>(e =>
+        {
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.Property(x => x.FileName).HasMaxLength(150);
+            e.HasOne<StudentProfile>().WithOne().HasForeignKey<ResumeFile>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Assessment>(e =>

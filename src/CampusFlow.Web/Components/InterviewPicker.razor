@@ -1,0 +1,66 @@
+@inherits PageBase
+@* Shown on a drive once the student is shortlisted for a stage that has interview times. *@
+@if (_mine?.StageName != null)
+{
+    <section class="card pick-card" id="interview">
+        @if (_mine.Booked is { } b)
+        {
+            <h2>Your @_mine.StageName</h2>
+            <dl class="facts plain-facts">
+                <div><dt>When</dt><dd>@Fmt.When(b.StartsAt)</dd></div><div><dt>Length</dt><dd>@b.DurationMinutes minutes</dd></div>
+                <div><dt>Place</dt><dd><Place Value="@b.Place" /></dd></div>
+            </dl>
+            @if (b.CanChange)
+            {
+                <div class="actions">
+                    @if (_mine.Free.Count > 0) { <button type="button" class="btn" aria-expanded="@(_changing ? "true" : "false")" @onclick="() => _changing = !_changing">@(_changing ? "Keep this time" : "Change time")</button> }
+                    <button type="button" class="btn btn-quiet" @onclick="() => _cancel = true">Give up this time</button>
+                </div>
+            }
+            else if (b.StartsAt > DateTime.UtcNow) { <p class="muted">Changes close 2 hours before the interview. Contact the placement office if you cannot attend.</p> }
+        }
+        else if (_mine.Free.Count == 0) { <h2>@_mine.StageName</h2><p class="note"><Icon Name="alert" />Every interview time is taken. Contact the placement office for one.</p> }
+        else { <h2>Choose a time for your @_mine.StageName</h2><p class="muted">You will see the room or meeting link once you book.</p> }
+
+        @if (_mine.Free.Count > 0 && (_mine.Booked == null || _changing && _mine.Booked.CanChange))
+        {
+            @foreach (var day in _mine.Free.GroupBy(s => s.StartsAt.ToLocalTime().Date))
+            {
+                <div class="slot-day" role="group" aria-label="@Fmt.Weekday(day.Key)">
+                    <strong>@Fmt.Weekday(day.Key)</strong>
+                    <div class="chips">@foreach (var s in day) { <button type="button" class="chip @(_picked == s.Id ? "on" : "")" aria-pressed="@(_picked == s.Id ? "true" : "false")" @onclick="() => _picked = s.Id">@Fmt.Time(s.StartsAt)</button> }</div>
+                </div>
+            }
+            <div class="actions"><button type="button" class="btn btn-primary" disabled="@(Busy || Picked == null)" @onclick="Book">@(Picked == null ? "Choose a time" : $"{(_mine.Booked == null ? "Book" : "Move to")} {Fmt.When(Picked.StartsAt)}")</button></div>
+        }
+    </section>
+}
+@if (_cancel) { <Confirm Title="Give up this time?" Message="Another candidate can take it. You still need to choose a new time to be interviewed." Action="Give up time" Danger Busy="Busy" OnConfirm="Cancel" OnCancel="() => _cancel = false" /> }
+@code {
+    [Parameter, EditorRequired] public int DriveId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private MyInterviewDto? _mine;
+    private int _loaded, _picked;
+    private bool _changing, _cancel;
+    private SlotTimeDto? Picked => _mine?.Free.FirstOrDefault(s => s.Id == _picked);
+
+    protected override async Task OnParametersSetAsync() { if (_loaded != DriveId) { _loaded = DriveId; await Run(Refresh); } }
+    private async Task Refresh() => _mine = await Api.Get<MyInterviewDto>($"drives/{DriveId}/interviews/mine");
+
+    private async Task Book()
+    {
+        var ok = await Run(() => Api.Post($"drives/{DriveId}/interviews/{_picked}/book"), "Interview booked.");
+        if (ok) _changing = false;
+        // After a clash the list is out of date, so refresh it either way.
+        await Run(Refresh);
+        if (ok) await OnChanged.InvokeAsync();
+    }
+
+    private async Task Cancel()
+    {
+        if (!await Run(() => Api.Post($"drives/{DriveId}/interviews/{_mine!.Booked!.Id}/cancel"), "You gave up your interview time.")) return;
+        (_cancel, _changing, _picked) = (false, false, 0);
+        await Run(Refresh);
+        await OnChanged.InvokeAsync();
+    }
+}

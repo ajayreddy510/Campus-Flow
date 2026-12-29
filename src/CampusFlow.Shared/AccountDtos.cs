@@ -42,4 +42,9 @@ public class ProfileForm
     [StringLength(300), Url(ErrorMessage = "Enter a full URL, starting with https://")] public string? GitHubUrl { get; set; }
 }
 
-public record StudentProfileDto(StudentForm Academic, ProfileForm Profile, bool Placed);
+public record StudentProfileDto(StudentForm Academic, ProfileForm Profile, bool Placed, ResumeFileDto? Resume);
+
+public record ResumeFileDto(string FileName, int Size, DateTime UploadedAt)
+{
+    public const int MaxBytes = 2 * 1024 * 1024;
+}

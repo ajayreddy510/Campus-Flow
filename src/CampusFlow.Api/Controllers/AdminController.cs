@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CampusFlow.Api.Controllers;
 
 [ApiController, Route("api/v1/admin"), Authorize(Policies.Staff)]
-public class AdminController(AdminService admin, DashboardService dashboards, BroadcastService broadcasts, NotificationService notifications) : ControllerBase
+public class AdminController(AdminService admin, DashboardService dashboards, BroadcastService broadcasts, NotificationService notifications, ResumeService resumes) : ControllerBase
 {
     [HttpGet("analytics")] public Task<AnalyticsDto> Analytics([FromQuery] int? year) => dashboards.AnalyticsAsync(year);
 
@@ -16,6 +16,8 @@ public class AdminController(AdminService admin, DashboardService dashboards, Br
         admin.StudentsAsync(search, department, year, page);
     [HttpPost("students")] public Task<AccountLinkDto> CreateStudent(StudentForm form) => admin.CreateStudentAsync(form);
     [HttpPut("students/{id:int}")] public Task UpdateStudent(int id, StudentForm form) => admin.UpdateStudentAsync(id, form);
+    [HttpGet("students/{id:int}/resume")]
+    public async Task<IActionResult> Resume(int id) { var (content, name) = await resumes.GetAsync(id); return File(content, "application/pdf", name); }
     [HttpPost("students/import"), RequestSizeLimit(TabularFile.MaxBytes + 100_000)]
     public Task<ImportResultDto> ImportStudents(IFormFile? file, [FromQuery] bool commit) => admin.ImportStudentsAsync(file, commit);
     [HttpGet("students/import/template")]

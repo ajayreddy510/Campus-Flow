@@ -11,6 +11,8 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Drive list and details, with each eligibility rule checked against their record
 - Register, withdraw or mark "not interested", then follow each selection stage
 - Timed assessments that save as you go and submit themselves when time runs out
+- Choose, change or give up an interview time once shortlisted, with a reminder the day before
+- PDF resume upload
 - Recorded training courses that save your place, with suggestions based on weak test and mock interview results
 - Mock interviews by voice or typing, with rule-based feedback and model answers
 - Notifications in the app, by email and as browser alerts
@@ -19,6 +21,8 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Create, open, close, complete or cancel drives, with ordered selection stages
 - **Responses** view: eligible, seen, registered, not interested and no response, with one-click reminders
 - Update stages in bulk, or import results from Excel or CSV with a row-by-row check before saving
+- **Interviews** view: publish times for several rooms or meeting links at once, see who has not chosen, assign or free times, and export the schedule
+- Download one resume, or a zip for every current candidate of a drive
 - Assessment builder with five question types, negative marking, attempt limits and result reports
 - Training courses built from YouTube links, video files or notes, with a progress report, export and reminders
 - Student accounts one at a time or by import, with activation and reset links
@@ -113,6 +117,13 @@ Paste a YouTube link into a lesson, or an https link to an MP4 or WebM file. The
 - **Suggestions:** a course is suggested to students who score below the pass mark in its related assessment, whose last mock interview on its topic scored under 6 out of 10, or who are candidates of its drive.
 
 Sample courses are added only with the rest of the sample data, to an empty database. An existing site starts with an empty Training page.
+
+## Interview times and resumes
+
+- Each candidate holds one time per stage. The first to book gets it, and nobody can hold two interviews that overlap.
+- Students can change or give up a time until 2 hours before it starts. After that only an officer can.
+- A coming interview is freed when the candidate is no longer shortlisted for that stage.
+- Resumes are PDFs up to 2 MB, stored in the database because Render's free disk is wiped on every deploy. 500 full-size resumes take about 1 GB, so check your database plan's limit.
 
 ## How it is organised
 

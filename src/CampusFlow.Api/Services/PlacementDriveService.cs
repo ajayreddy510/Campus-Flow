@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusFlow.Api.Services;
 
 public class PlacementDriveService(
-    AppDbContext db, DriveRepository drives, DriveRegistrationRepository registrations, UserRepository users,
+    AppDbContext db, DriveRepository drives, DriveRegistrationRepository registrations, UserRepository users, InterviewSlotRepository slots,
     NotificationService notifications, AppOptions options)
 {
     // ---------- Browsing ----------
@@ -47,12 +47,23 @@ public class PlacementDriveService(
         var response = await RecordViewAsync(id, studentId);
         var mine = await registrations.FindAsync(id, studentId);
         var eligibility = EligibilityEvaluator.Evaluate(d, student, await users.IsPlacedAsync(studentId, id));
-        return Detail(d, 0, eligibility, mine == null ? null : Mine(mine), response.DeclinedAt != null);
+        var booked = await BookedTimesAsync(studentId);
+        var detail = Detail(d, 0, eligibility, mine == null ? null : Mine(mine), response.DeclinedAt != null);
+        return detail with { Stages = WithTimes(detail.Stages, booked) };
     }
 
-    public async Task<List<MyApplicationDto>> ApplicationsAsync(int studentId) =>
-        (await registrations.ForStudentAsync(studentId))
-            .Select(r => new MyApplicationDto(r.DriveId, r.Drive.CompanyName, r.Drive.RoleTitle, r.Drive.PackageLpa, r.Drive.Status, Stages(r.Drive), Mine(r))).ToList();
+    public async Task<List<MyApplicationDto>> ApplicationsAsync(int studentId)
+    {
+        var booked = await BookedTimesAsync(studentId);
+        return (await registrations.ForStudentAsync(studentId))
+            .Select(r => new MyApplicationDto(r.DriveId, r.Drive.CompanyName, r.Drive.RoleTitle, r.Drive.PackageLpa, r.Drive.Status, WithTimes(Stages(r.Drive), booked), Mine(r))).ToList();
+    }
+
+    private async Task<Dictionary<int, DateTime>> BookedTimesAsync(int studentId) => (await slots.ForStudentAsync(studentId)).ToDictionary(s => s.StageId, s => s.StartsAt);
+
+    /// <summary>A student's own interview time replaces the stage's general date.</summary>
+    private static List<StageDto> WithTimes(List<StageDto> stages, Dictionary<int, DateTime> booked) =>
+        stages.Select(s => booked.TryGetValue(s.Id, out var at) ? s with { ScheduledAt = at } : s).ToList();
 
     // ---------- Student actions ----------
 
@@ -122,6 +133,7 @@ public class PlacementDriveService(
         if (keep.Any(k => d.Stages.All(s => s.Id != k))) throw ApiException.BadRequest("A stage no longer exists. Reload the page.");
         foreach (var removed in d.Stages.Where(s => !keep.Contains(s.Id)).ToList())
         {
+            if (await slots.StageHasSlotsAsync(removed.Id)) throw ApiException.Conflict($"\"{removed.Name}\" has interview times. Delete them before removing the stage.");
             if (await registrations.StageInUseAsync(removed.Id)) throw ApiException.Conflict($"Candidates are at \"{removed.Name}\", so it cannot be removed.");
             d.Stages.Remove(removed);
         }
@@ -180,9 +192,10 @@ public class PlacementDriveService(
     public async Task<List<CandidateDto>> CandidatesAsync(int id)
     {
         await RequireAsync(id);
+        var withFile = (await db.Resumes.Where(f => db.Registrations.Any(r => r.DriveId == id && r.StudentId == f.StudentId)).Select(f => f.StudentId).ToListAsync()).ToHashSet();
         return (await registrations.ForDriveAsync(id)).Select(r => new CandidateDto(
             r.Id, r.StudentId, r.Student.User.FullName, r.Student.User.Email, r.Student.RollNumber, r.Student.Department, r.Student.GraduationYear,
-            r.Student.Cgpa, r.Student.ResumeUrl, r.Status, r.CurrentStageId, r.CurrentStage?.Name, r.CurrentOutcome, r.RegisteredAt)).ToList();
+            r.Student.Cgpa, r.Student.ResumeUrl, r.Status, r.CurrentStageId, r.CurrentStage?.Name, r.CurrentOutcome, r.RegisteredAt, withFile.Contains(r.StudentId))).ToList();
     }
 
     public async Task<byte[]> ExportCandidatesAsync(int id) => TabularFile.ToXlsx("Candidates",
@@ -190,7 +203,7 @@ public class PlacementDriveService(
         (await CandidatesAsync(id)).Select(c => new object?[]
         {
             c.RollNumber, c.FullName, c.Email, c.Department, c.GraduationYear, c.Cgpa, c.Status.ToString(), c.CurrentStageName ?? "", c.CurrentOutcome?.ToString() ?? "",
-            c.ResumeUrl ?? "", options.FormatLocal(c.RegisteredAt)
+            c.HasResumeFile ? "Uploaded" : c.ResumeUrl ?? "", options.FormatLocal(c.RegisteredAt)
         }));
 
     public async Task<int> UpdateStageAsync(int id, StageUpdateRequest req, int officerId)
@@ -201,6 +214,7 @@ public class PlacementDriveService(
         if (selected.Count == 0) throw ApiException.BadRequest("Select at least one active candidate.");
         foreach (var r in selected) RecordStage(r, stage, req.Outcome, req.Note, officerId);
         await db.SaveChangesAsync();
+        await slots.ReleaseStaleAsync(id, DateTime.UtcNow);
         if (req.Notify) await NotifyStageAsync(d, stage, selected.Select(r => (r.StudentId, req.Outcome, req.Note)));
         return selected.Count;
     }
@@ -222,6 +236,7 @@ public class PlacementDriveService(
 
     public async Task NotifyStageAsync(PlacementDrive d, DriveStage stage, IEnumerable<(int StudentId, StageOutcome Outcome, string? Note)> updates)
     {
+        var canChoose = await slots.AnyFreeAsync(stage.Id, DateTime.UtcNow);
         foreach (var group in updates.GroupBy(u => (u.Outcome, u.Note)))
         {
             var (title, body) = group.Key.Outcome switch
@@ -237,7 +252,7 @@ public class PlacementDriveService(
         }
 
         string ShortlistBody(DriveStage s) =>
-            (s.ScheduledAt == null ? "The schedule will be shared soon." : $"Scheduled for {options.FormatLocal(s.ScheduledAt.Value)}.") +
+            (canChoose ? "Open the drive and choose your interview time." : s.ScheduledAt == null ? "The schedule will be shared soon." : $"Scheduled for {options.FormatLocal(s.ScheduledAt.Value)}.") +
             (string.IsNullOrWhiteSpace(s.Instructions) ? "" : $" {s.Instructions}");
     }
 

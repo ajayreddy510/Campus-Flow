@@ -1,0 +1,44 @@
+@inherits PageBase
+@* The student's PDF resume: upload, open, replace or remove. *@
+<section class="card">
+    <div class="section-head"><div><h2>Resume</h2><p class="muted">Placement officers can download this for every drive you register for.</p></div></div>
+    @if (Resume != null)
+    {
+        <div class="file-row">
+            <span><strong>@Resume.FileName</strong><small class="muted">@Size(Resume.Size), uploaded @Fmt.Day(Resume.UploadedAt)</small></span>
+            <div class="actions">
+                <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="@(() => Run(() => Api.Download("me/resume", "resume.pdf")))"><Icon Name="download" />Download</button>
+                <label class="btn btn-sm file-btn"><Icon Name="upload" />Replace<InputFile OnChange="Upload" accept=".pdf,application/pdf" disabled="@Busy" /></label>
+                <button type="button" class="icon-btn" aria-label="Remove resume" disabled="@Busy" @onclick="() => _confirm = true"><Icon Name="trash" /></button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="actions"><label class="btn btn-primary file-btn"><Icon Name="upload" />Upload resume<InputFile OnChange="Upload" accept=".pdf,application/pdf" disabled="@Busy" /></label><span class="muted">PDF, up to 2 MB</span></div>
+    }
+    @if (_sending) { <p role="status">Uploading…</p> }
+</section>
+@if (_confirm) { <Confirm Title="Remove your resume?" Message="Placement officers will no longer be able to download it." Action="Remove" Danger Busy="Busy" OnConfirm="Remove" OnCancel="() => _confirm = false" /> }
+@code {
+    [Parameter] public ResumeFileDto? Resume { get; set; }
+    [Parameter] public EventCallback<ResumeFileDto?> ResumeChanged { get; set; }
+    private bool _confirm, _sending;
+
+    private static string Size(int bytes) => bytes < 1024 * 1024 ? $"{Math.Max(1, bytes / 1024)} KB" : $"{Fmt.Num(Math.Round(bytes / 1048576.0, 1))} MB";
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > ResumeFileDto.MaxBytes) { Toasts.Error("The resume must be 2 MB or smaller."); return; }
+        _sending = true;
+        await Run(async () =>
+        {
+            using var ms = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(ResumeFileDto.MaxBytes)) await stream.CopyToAsync(ms);
+            await ResumeChanged.InvokeAsync(await Api.Upload<ResumeFileDto>("me/resume", e.File.Name, ms.ToArray()));
+        }, "Resume uploaded.");
+        _sending = false;
+    }
+
+    private Task Remove() => Run(async () => { await Api.Delete("me/resume"); _confirm = false; await ResumeChanged.InvokeAsync(null); }, "Resume removed.");
+}

@@ -16,6 +16,7 @@
     </div>
     <div class="columns drive-cols">
         <div class="stack">
+            @if (mine?.CurrentOutcome == StageOutcome.Shortlisted) { <InterviewPicker DriveId="Id" OnChanged="Refresh" /> }
             <dl class="facts">
                 <div><dt>Package</dt><dd>@Fmt.Pay(f.PackageLpa, f.StipendMonthly)</dd></div>
                 <div><dt>Type</dt><dd>@Fmt.Name(f.JobType)</dd></div>

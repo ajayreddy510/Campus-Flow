@@ -6,6 +6,10 @@
     <div class="page-head">
         <div><h1 tabindex="-1">Hello, @_d!.FullName.Split(' ')[0]</h1><p>@_d.Department · CGPA @Fmt.Num(_d.Cgpa)@(_d.Placed ? " · Placed" : "")</p></div>
     </div>
+    @foreach (var i in _d.InterviewsToBook)
+    {
+        <div class="note call"><Icon Name="clock" /><span class="grow">Choose a time for your <strong>@i.StageName</strong> with @i.CompanyName.</span><a class="btn btn-sm" href="/drives/@i.DriveId">Choose a time</a></div>
+    }
     <div class="stats">
         <a class="stat @(_d.AwaitingResponse > 0 ? "stat-call" : "")" href="/drives"><b>@_d.AwaitingResponse</b><span>awaiting your response</span></a>
         <a class="stat" href="/drives"><b>@_d.EligibleOpen</b><span>open drives you qualify for</span></a>

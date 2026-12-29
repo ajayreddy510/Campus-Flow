@@ -4,7 +4,7 @@ public record StudentDashboardDto(
     string FullName, string Department, double Cgpa, bool Placed,
     int EligibleOpen, int AwaitingResponse, int ActiveApplications, int Offers,
     List<DriveSummaryDto> NeedsResponse, List<MyApplicationDto> Applications,
-    List<AssessmentSummaryDto> Assessments, List<UpcomingEventDto> Upcoming);
+    List<AssessmentSummaryDto> Assessments, List<UpcomingEventDto> Upcoming, List<InterviewToBookDto> InterviewsToBook);
 
 public record UpcomingEventDto(DateTime At, string Title, string Subtitle, string Link);
 

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusFlow.Api.Services;
 
 /// <summary>Imports recruitment-stage results for a drive from a spreadsheet, with a dry-run preview.</summary>
-public class StageImportService(AppDbContext db, PlacementDriveService drives, DriveRegistrationRepository registrations)
+public class StageImportService(AppDbContext db, PlacementDriveService drives, InterviewSlotRepository slots, DriveRegistrationRepository registrations)
 {
     private static readonly Dictionary<string, StageOutcome> Outcomes = new()
     {
@@ -85,6 +85,7 @@ public class StageImportService(AppDbContext db, PlacementDriveService drives, D
         if (commit)
         {
             await db.SaveChangesAsync();
+            await slots.ReleaseStaleAsync(driveId, DateTime.UtcNow);
             if (notify)
             {
                 // A file can hold several rounds per student; only the last one is news.

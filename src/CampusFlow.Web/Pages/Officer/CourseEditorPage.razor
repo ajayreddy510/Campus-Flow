@@ -88,7 +88,7 @@
             if (r.Error == null && r.Seconds > 0) _checks.Remove(l);
             else _checks[l] = r.Error switch
             {
-                "embedding" => ("The owner does not allow this video to play on other sites. Choose another.", true),
+                "embedding" => ("YouTube will not play this video here. It may be private, removed, or not allowed on other sites. Check the link or choose another.", true),
                 "missing" => ("YouTube cannot find this video, or it is private. Use a public or unlisted one.", true),
                 "blocked" => ("YouTube could not be reached from here, so the video was not checked. You can still save.", true),
                 _ => ("This video could not be checked. Open it once as a student to be sure it plays.", true)

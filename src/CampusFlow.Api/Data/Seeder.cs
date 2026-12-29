@@ -136,7 +136,7 @@ public static class Seeder
                 Status = CourseStatus.Published, PublishedAt = now.AddDays(-2), CreatedById = officer.Id,
                 Lessons =
                 [
-                    new Lesson { Order = 1, Title = "How joins work", VideoUrl = "https://www.youtube.com/watch?v=2HVMiPPuPIM", Notes = "As you watch, note which rows each join keeps when there is no match on the other side." },
+                    new Lesson { Order = 1, Title = "How joins work", VideoUrl = "https://www.youtube.com/watch?v=2HVMiPPuPIM", DurationSeconds = 1084, Notes = "As you watch, note which rows each join keeps when there is no match on the other side." },
                     new Lesson { Order = 2, Title = "WHERE and HAVING", Notes = "WHERE filters rows before they are grouped. HAVING filters the groups afterwards.\n\nSELECT department, COUNT(*)\nFROM students\nWHERE cgpa >= 7\nGROUP BY department\nHAVING COUNT(*) > 10;\n\nTry it: which departments have more than 10 students with a CGPA of 7 or above, and why can COUNT(*) not go in the WHERE clause?" }
                 ]
             },
@@ -146,7 +146,7 @@ public static class Seeder
                 Status = CourseStatus.Published, PublishedAt = now.AddDays(-1), CreatedById = officer.Id,
                 Lessons =
                 [
-                    new Lesson { Order = 1, Title = "Answering \"Tell me about yourself\"", VideoUrl = "https://www.youtube.com/watch?v=rUhiG9sTNFc" },
+                    new Lesson { Order = 1, Title = "Answering \"Tell me about yourself\"", VideoUrl = "https://www.youtube.com/watch?v=rUhiG9sTNFc", DurationSeconds = 283 },
                     new Lesson { Order = 2, Title = "Write your own answer", Notes = "Write three short parts:\n\n1. Now: your degree and what you are focused on.\n2. Evidence: one project or internship, with a result.\n3. Next: why this role suits you.\n\nKeep it under two minutes, then practise it aloud in a mock interview." }
                 ]
             });

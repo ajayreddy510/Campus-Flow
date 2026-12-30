@@ -63,7 +63,7 @@
                     {
                         <tr @key="c.RegistrationId">
                             <td>@if (c.Status != RegistrationStatus.Withdrawn) { <input type="checkbox" aria-label="@($"Select {c.FullName}")" checked="@_picked.Contains(c.RegistrationId)" @onchange="() => Pick(c.RegistrationId)" /> }</td>
-                            <td><strong>@c.FullName</strong><br /><span class="muted">@c.RollNumber</span></td><td>@c.Department</td><td>@Fmt.Num(c.Cgpa)</td>
+                            <td><strong>@c.FullName</strong><br /><span class="muted">@c.RollNumber</span></td><td>@c.Department</td><td>@Fmt.Mark(c.Cgpa)</td>
                             <td><Pill Tone="@Fmt.Tone(c.Status)">@Fmt.Name(c.Status)</Pill></td><td>@(c.CurrentStageName == null ? "–" : $"{c.CurrentStageName}: {c.CurrentOutcome}")</td>
                             <td>@if (c.HasResumeFile) { <button type="button" class="link-btn" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"admin/students/{c.StudentId}/resume", $"{c.RollNumber}.pdf")))">Download</button> } else if (c.ResumeUrl != null) { <a href="@c.ResumeUrl" target="_blank" rel="noopener noreferrer">Open</a> } else { <span class="muted">None</span> }</td>
                         </tr>

@@ -31,6 +31,7 @@ public class StudentProfile
     public double TwelfthPercent { get; set; }
     public int ActiveBacklogs { get; set; }
     public string? Phone { get; set; }
+    public string? PersonalEmail { get; set; }
     public string? Skills { get; set; }
     public string? ResumeUrl { get; set; }
     public string? LinkedInUrl { get; set; }

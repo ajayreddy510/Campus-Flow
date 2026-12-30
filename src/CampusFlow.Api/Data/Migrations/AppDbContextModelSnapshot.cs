@@ -1017,6 +1017,9 @@ namespace CampusFlow.Api.Data.Migrations
                     b.Property<string>("LinkedInUrl")
                         .HasColumnType("text");
 
+                    b.Property<string>("PersonalEmail")
+                        .HasColumnType("text");
+
                     b.Property<string>("Phone")
                         .HasColumnType("text");
 

@@ -103,6 +103,8 @@ public static class Fmt
         return parts.Count == 0 ? "Not disclosed" : string.Join(" + ", parts);
     }
 
+    /// <summary>A student's mark. Zero means the college has not added it.</summary>
+    public static string Mark(double v, string unit = "") => v == 0 ? "Not added" : Num(v) + unit;
     public static string Num(double v) => v.ToString("0.##", En);
     public static string Plural(int n, string one, string? many = null) => n == 1 ? $"1 {one}" : $"{n} {many ?? one + "s"}";
 

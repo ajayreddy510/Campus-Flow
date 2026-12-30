@@ -34,6 +34,9 @@ public class AdminController(AdminService admin, DashboardService dashboards, Br
     [HttpGet("staff"), Authorize(Policies.Admin)] public Task<List<AccountDto>> Staff() => admin.StaffAsync();
     [HttpPost("staff"), Authorize(Policies.Admin)] public Task<AccountLinkDto> CreateStaff(OfficerForm form) => admin.CreateStaffAsync(form);
 
+    [HttpGet("sample-data"), Authorize(Policies.Admin)] public Task<SampleDataDto> SampleData() => admin.SampleDataAsync();
+    [HttpDelete("sample-data"), Authorize(Policies.Admin)] public Task RemoveSampleData([FromQuery] bool withOfficer) => admin.RemoveSampleDataAsync(withOfficer);
+
     [HttpPost("accounts/{id:int}/activate")] public Task Activate(int id) => admin.SetActiveAsync(id, true, User.Id(), User.IsAdmin());
     [HttpPost("accounts/{id:int}/deactivate")] public Task Deactivate(int id) => admin.SetActiveAsync(id, false, User.Id(), User.IsAdmin());
     [HttpPost("accounts/{id:int}/link")] public Task<AccountLinkDto> Link(int id) => admin.NewLinkAsync(id, User.IsAdmin());

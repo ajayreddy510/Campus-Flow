@@ -9,6 +9,9 @@ namespace CampusFlow.Api.Data;
 /// <summary>Creates the first admin from environment variables and, when asked, a set of sample data.</summary>
 public static class Seeder
 {
+    /// <summary>Present in the Secrets table once an admin has removed the sample data.</summary>
+    public const string RemovedMark = "sample-data-removed";
+
     public static async Task RunAsync(AppDbContext db, IConfiguration config, bool development, ILogger log)
     {
         var adminEmail = config["ADMIN_EMAIL"] is { Length: > 0 } e ? e : development ? "admin@campusflow.example" : null;
@@ -23,7 +26,7 @@ public static class Seeder
             }
         }
 
-        if (!(config.GetValue<bool?>("SEED_DEMO_DATA") ?? development) || await db.Drives.AnyAsync() || await db.Students.AnyAsync()) return;
+        if (!(config.GetValue<bool?>("SEED_DEMO_DATA") ?? development) || await db.Drives.AnyAsync() || await db.Students.AnyAsync() || await db.Secrets.AnyAsync(s => s.Name == RemovedMark)) return;
         var demoPassword = config["DEMO_PASSWORD"] is { Length: > 0 } d ? d : development ? "Campus@123" : null;
         if (demoPassword == null) { log.LogWarning("SEED_DEMO_DATA is on but DEMO_PASSWORD is empty, so no sample data was added."); return; }
         await SeedDemoAsync(db, AuthService.HashPassword(demoPassword));

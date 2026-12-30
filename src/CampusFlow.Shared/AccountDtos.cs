@@ -10,19 +10,23 @@ public class StudentForm
     [Required(ErrorMessage = "Choose a department"), StringLength(60)] public string Department { get; set; } = "";
     [Required, StringLength(40)] public string Program { get; set; } = "B.Tech";
     [Range(2000, 2100, ErrorMessage = "Enter a valid graduation year")] public int GraduationYear { get; set; } = DateTime.UtcNow.Year + 1;
+    /// <summary>Marks of 0 mean they have not been added yet.</summary>
     [Range(0, 10, ErrorMessage = "CGPA is out of 10")] public double Cgpa { get; set; }
     [Range(0, 100)] public double TenthPercent { get; set; }
     [Range(0, 100)] public double TwelfthPercent { get; set; }
     [Range(0, 50)] public int ActiveBacklogs { get; set; }
     [StringLength(20)] public string? Phone { get; set; }
+    [EmailAddress(ErrorMessage = "Enter a valid personal email"), StringLength(200)] public string? PersonalEmail { get; set; }
 }
 
 public class OfficerForm
 {
     [Required(ErrorMessage = "Name is required"), StringLength(150)] public string FullName { get; set; } = "";
     [Required(ErrorMessage = "Email is required"), EmailAddress, StringLength(200)] public string Email { get; set; } = "";
-    public UserRole Role { get; set; } = UserRole.Officer;
 }
+
+/// <summary>What is left of the sample data. Drives are those the sample officer created.</summary>
+public record SampleDataDto(int Students, bool Officer, List<string> Drives);
 
 public record AccountDto(int Id, string FullName, string Email, UserRole Role, bool IsActive, bool IsActivated, DateTime CreatedAt, DateTime? LastLoginAt);
 

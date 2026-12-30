@@ -33,7 +33,9 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
         if (user?.LockedUntil > now) throw new ApiException(429, "Too many failed attempts. Try again in a few minutes.");
 
         // Hash even when the account is unknown, so response time does not reveal which emails exist.
+        var firstPassword = user is { IsActive: true, PasswordHash: null } && IsFirstPassword(user, req.Password);
         var ok = Hasher.VerifyHashedPassword(new User(), user?.PasswordHash ?? DummyHash, req.Password) != PasswordVerificationResult.Failed;
+        if (firstPassword) return await StartFirstSignInAsync(user!);
         if (user?.PasswordHash == null || !ok)
         {
             if (user != null)
@@ -48,6 +50,27 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
 
         (user.FailedLogins, user.LockedUntil, user.LastLoginAt) = (0, null, now);
         return await IssueAsync(user);
+    }
+
+    /// <summary>
+    /// A student who has never signed in can use the part of their email before the @, which for college emails is the roll number.
+    /// Classmates can guess it, so it opens nothing except the page where the student chooses their own password, and stops working after that.
+    /// </summary>
+    private static bool IsFirstPassword(User user, string password) =>
+        user.Role == UserRole.Student && string.Equals(user.Email.Split('@')[0], password.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private async Task<AuthResponse> StartFirstSignInAsync(User user)
+    {
+        var token = NewToken();
+        await db.UserTokens.Where(t => t.UserId == user.Id && t.UsedAt == null).ExecuteDeleteAsync();
+        db.UserTokens.Add(new UserToken { UserId = user.Id, TokenHash = Hash(token), ExpiresAt = DateTime.UtcNow.AddMinutes(30) });
+        await db.SaveChangesAsync();
+        return new("", DateTime.UtcNow, "", new(user.Id, user.Email, user.FullName, user.Role), token);
+    }
+
+    private static void RequireOwnPassword(User user, string password)
+    {
+        if (IsFirstPassword(user, password)) throw ApiException.BadRequest("Choose a password other than your roll number, which classmates can guess.");
     }
 
     public async Task<AuthResponse> RefreshAsync(string refreshToken)
@@ -78,6 +101,7 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
     public async Task<AuthResponse> SetPasswordAsync(SetPasswordRequest req)
     {
         var row = await FindLinkAsync(req.Token);
+        RequireOwnPassword(row.User, req.Password);
         var now = DateTime.UtcNow;
         var claimed = await db.UserTokens.Where(t => t.Id == row.Id && t.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now));
         if (claimed == 0) throw ApiException.BadRequest("This link has already been used.");
@@ -134,6 +158,7 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
         var user = await users.FindAsync(userId) ?? throw ApiException.NotFound("Account");
         if (Hasher.VerifyHashedPassword(user, user.PasswordHash ?? DummyHash, req.CurrentPassword) == PasswordVerificationResult.Failed)
             throw ApiException.BadRequest("Your current password is incorrect.");
+        RequireOwnPassword(user, req.NewPassword);
         user.PasswordHash = HashPassword(req.NewPassword);
         await db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
         return await IssueAsync(user);

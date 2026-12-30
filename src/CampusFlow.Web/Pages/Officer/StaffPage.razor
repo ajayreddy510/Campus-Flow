@@ -3,18 +3,17 @@
 @inherits PageBase
 @inject Session Session
 <PageTitle>Staff accounts · CampusFlow</PageTitle>
-<div class="page-head"><div class="grow"><h1 tabindex="-1">Staff accounts</h1><p>Officers run drives, tests and student accounts. Admins also manage staff.</p></div><button type="button" class="btn btn-primary" @onclick="() => _add = true"><Icon Name="plus" />Add staff</button></div>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Staff accounts</h1><p>Officers run drives, tests and student accounts. There is one admin, who also manages officers.</p></div><button type="button" class="btn btn-primary" @onclick="() => _add = true"><Icon Name="plus" />Add officer</button></div>
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
     <div class="table-wrap card flush"><table class="table"><thead><tr><th>Name</th><th>Role</th><th>Account</th><th>Last sign-in</th><th>Actions</th></tr></thead>
         <tbody>@foreach (var a in _items) { <tr @key="a.Id"><td><strong>@a.FullName</strong><br /><span class="muted">@a.Email</span></td><td>@(a.Role == UserRole.Officer ? "Placement officer" : "Admin")</td><td><Pill Tone="@(!a.IsActive ? "bad" : a.IsActivated ? "good" : "warn")">@(!a.IsActive ? "Deactivated" : a.IsActivated ? "Active" : "Not activated")</Pill></td><td>@(a.LastLoginAt == null ? "Never" : Fmt.Ago(a.LastLoginAt.Value))</td><td>@if (a.Id == Session.User?.Id) { <span class="muted">You</span> } else { <AccountActions Account="a" OnLink="@((AccountLinkDto l) => _link = l)" OnChanged="Refresh" /> }</td></tr> }</tbody></table></div>
 </AsyncView>
 @if (_add)
 {
-    <Modal Title="Add staff" OnClose="() => _add = false">
+    <Modal Title="Add officer" OnClose="() => _add = false">
         <EditForm Model="_f" OnValidSubmit="Save" class="stack"><DataAnnotationsValidator />
             <div class="field"><label for="n">Full name</label><InputText id="n" @bind-Value="_f.FullName" /><ValidationMessage For="() => _f.FullName" /></div>
             <div class="field"><label for="e">Email</label><InputText id="e" type="email" @bind-Value="_f.Email" /><ValidationMessage For="() => _f.Email" /></div>
-            <div class="field"><label for="r">Role</label><InputSelect id="r" @bind-Value="_f.Role"><option value="@UserRole.Officer">Placement officer</option><option value="@UserRole.Admin">Admin</option></InputSelect></div>
             <div class="actions end"><button class="btn btn-primary" disabled="@Busy">Create account</button></div>
         </EditForm>
     </Modal>

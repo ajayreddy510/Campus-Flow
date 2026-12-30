@@ -15,7 +15,7 @@
             <button class="btn btn-primary btn-block" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
         </EditForm>
         <p><a href="/forgot-password">Forgot your password?</a></p>
-        <p class="muted">New here? Your placement office creates your account and sends an activation link.</p>
+        <p class="muted">New here? Your placement office creates your account and tells you your first password.</p>
     </div>
 </main>
 @code {
@@ -32,6 +32,7 @@
         try
         {
             var auth = await Api.Post<AuthResponse>("auth/login", _form);
+            if (auth.ChoosePasswordToken is { } token) { Nav.NavigateTo("/set-password?token=" + Uri.EscapeDataString(token), replace: true); return; }
             Session.SignIn(auth);
             // Only follow links inside this app.
             var safe = Next is { Length: > 1 } && Next[0] == '/' && Next[1] is not ('/' or '\\') && !Next.StartsWith("/login");

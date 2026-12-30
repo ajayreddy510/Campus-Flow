@@ -10,8 +10,8 @@
             @{ var a = _p!.Academic; }
             <dl class="facts plain-facts">
                 <div><dt>Name</dt><dd>@a.FullName</dd></div><div><dt>Email</dt><dd>@a.Email</dd></div><div><dt>Roll number</dt><dd>@a.RollNumber</dd></div>
-                <div><dt>Course</dt><dd>@a.Program, @a.Department</dd></div><div><dt>Graduation</dt><dd>@a.GraduationYear</dd></div><div><dt>CGPA</dt><dd>@Fmt.Num(a.Cgpa)</dd></div>
-                <div><dt>10th</dt><dd>@Fmt.Num(a.TenthPercent)%</dd></div><div><dt>12th / diploma</dt><dd>@Fmt.Num(a.TwelfthPercent)%</dd></div><div><dt>Active backlogs</dt><dd>@a.ActiveBacklogs</dd></div>
+                <div><dt>Course</dt><dd>@a.Program, @a.Department</dd></div><div><dt>Graduation</dt><dd>@a.GraduationYear</dd></div><div><dt>CGPA</dt><dd>@Fmt.Mark(a.Cgpa)</dd></div>
+                <div><dt>10th</dt><dd>@Fmt.Mark(a.TenthPercent, "%")</dd></div><div><dt>12th / diploma</dt><dd>@Fmt.Mark(a.TwelfthPercent, "%")</dd></div><div><dt>Active backlogs</dt><dd>@a.ActiveBacklogs</dd></div>
             </dl>
         </section>
         <ResumeCard Resume="_p.Resume" ResumeChanged="r => _p = _p with { Resume = r }" />

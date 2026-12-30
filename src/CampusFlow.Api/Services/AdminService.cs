@@ -52,33 +52,39 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
         foreach (var row in rows)
         {
             var problems = new List<string>();
-            double Number(string label, double max, params string[] names)
+            var rollText = row.Get("Roll number", "Roll no", "Roll", "Registration number", "Reg no");
+            // A later sheet can hold only roll numbers and what is new, such as marks. The rest stays as it was.
+            var known = byRoll.GetValueOrDefault(rollText.Trim().ToLowerInvariant());
+            var had = known?.Student;
+            string Text(string? old, params string[] names) => row.Get(names) is { Length: > 0 } t ? t : old ?? "";
+            double Number(string label, double max, double? old, params string[] names)
             {
                 var text = row.Get(names).TrimEnd('%').Trim();
-                if (text.Length == 0) { problems.Add($"{label} is missing"); return 0; }
+                if (text.Length == 0) return old ?? 0; // Not added yet.
                 if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v < 0 || v > max) { problems.Add($"{label} must be 0 to {max}"); return 0; }
                 return v;
             }
-            int Whole(string label, int fallback, params string[] names)
+            int Whole(string label, int? fallback, params string[] names)
             {
                 var text = row.Get(names);
-                if (text.Length == 0) return fallback;
+                if (text.Length == 0) return fallback ?? 0;
                 if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)) problems.Add($"{label} must be a whole number");
                 return v;
             }
             var form = new StudentForm
             {
-                FullName = row.Get("Name", "Full name", "Student name"),
-                Email = row.Get("Email", "Email address", "Mail"),
-                RollNumber = row.Get("Roll number", "Roll no", "Roll", "Registration number", "Reg no"),
-                Department = MatchDepartment(row.Get("Department", "Dept", "Branch")),
-                Program = row.Get("Program", "Programme", "Course", "Degree") is { Length: > 0 } p ? p : "B.Tech",
-                GraduationYear = Whole("Graduation year", 0, "Graduation year", "Passing year", "Batch", "Year"),
-                Cgpa = Number("CGPA", 10, "CGPA", "GPA"),
-                TenthPercent = Number("10th percentage", 100, "10th percentage", "10th percent", "10th", "Tenth", "SSC"),
-                TwelfthPercent = Number("12th percentage", 100, "12th percentage", "12th percent", "12th", "Twelfth", "HSC", "Diploma", "Intermediate"),
-                ActiveBacklogs = Whole("Active backlogs", 0, "Active backlogs", "Backlogs", "Arrears"),
-                Phone = row.Get("Phone", "Mobile", "Phone number") is { Length: > 0 } ph ? ph : null
+                FullName = Text(known?.FullName, "Name", "Full name", "Student name"),
+                Email = Text(known?.Email, "Email", "Email address", "Mail"),
+                RollNumber = rollText,
+                Department = MatchDepartment(Text(had?.Department, "Department", "Dept", "Branch")),
+                Program = Text(had?.Program ?? "B.Tech", "Program", "Programme", "Course", "Degree"),
+                GraduationYear = Whole("Graduation year", had?.GraduationYear, "Graduation year", "Passing year", "Batch", "Year"),
+                Cgpa = Number("CGPA", 10, had?.Cgpa, "CGPA", "GPA"),
+                TenthPercent = Number("10th percentage", 100, had?.TenthPercent, "10th percentage", "10th percent", "10th", "Tenth", "SSC"),
+                TwelfthPercent = Number("12th percentage", 100, had?.TwelfthPercent, "12th percentage", "12th percent", "12th", "Twelfth", "HSC", "Diploma", "Intermediate"),
+                ActiveBacklogs = Whole("Active backlogs", had?.ActiveBacklogs, "Active backlogs", "Backlogs", "Arrears"),
+                Phone = Text(had?.Phone, "Phone", "Mobile", "Phone number") is { Length: > 0 } ph ? ph : null,
+                PersonalEmail = Text(had?.PersonalEmail, "Personal email", "Personal email address") is { Length: > 0 } pe ? pe : null
             };
             var results = new List<ValidationResult>();
             Validator.TryValidateObject(form, new ValidationContext(form), results, true);
@@ -105,7 +111,6 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
             }
             else
             {
-                if (form.Phone == null) form.Phone = owner.Student!.Phone;
                 Assign(owner, form);
                 // Entry() compares this one record with what was loaded.
                 var changed = db.Entry(owner).State == EntityState.Modified || db.Entry(owner.Student!).State == EntityState.Modified;
@@ -125,21 +130,44 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     }
 
     public static byte[] StudentTemplate() => TabularFile.ToXlsx("Students",
-        ["Name", "Email", "Roll number", "Department", "Program", "Graduation year", "CGPA", "10th percentage", "12th percentage", "Active backlogs", "Phone"],
-        [["Example Student", "student@college.edu", "23CS0001", "CSE", "B.Tech", DateTime.UtcNow.Year + 1, 8.2, 91.5, 88, 0, ""]]);
+        ["Name", "Email", "Roll number", "Department", "Program", "Graduation year", "CGPA", "10th percentage", "12th percentage", "Active backlogs", "Phone", "Personal email"],
+        [["Example Student", "student@college.edu", "23CS0001", "CSE", "B.Tech", DateTime.UtcNow.Year + 1, 8.2, 91.5, 88, 0, "", ""]]);
 
     // ---------- Staff ----------
 
     public async Task<List<AccountDto>> StaffAsync() => (await users.StaffAsync()).Select(ToDto).ToList();
 
+    /// <summary>Always an officer. There is one admin, created on the first start, and the database refuses a second.</summary>
     public async Task<AccountLinkDto> CreateStaffAsync(OfficerForm form)
     {
-        if (form.Role == UserRole.Student) throw ApiException.BadRequest("Choose a staff role.");
         if (await users.FindByEmailAsync(form.Email) != null) throw ApiException.Conflict("An account with this email already exists.");
-        var user = new User { FullName = form.FullName.Trim(), Email = UserRepository.Clean(form.Email), Role = form.Role };
+        var user = new User { FullName = form.FullName.Trim(), Email = UserRepository.Clean(form.Email), Role = UserRole.Officer };
         db.Users.Add(user);
         await db.SaveChangesAsync();
         return await auth.SendLinkAsync(user);
+    }
+
+    // ---------- Sample data ----------
+
+    private IQueryable<User> SampleUsers => db.Users.Where(u => u.Role != UserRole.Admin && u.Email.EndsWith("@campusflow.example"));
+    private IQueryable<PlacementDrive> SampleDrives => db.Drives.Where(d => SampleUsers.Any(u => u.Role == UserRole.Officer && u.Id == d.CreatedById));
+
+    public async Task<SampleDataDto> SampleDataAsync() => new(
+        await SampleUsers.CountAsync(u => u.Role == UserRole.Student), await SampleUsers.AnyAsync(u => u.Role == UserRole.Officer),
+        (await SampleDrives.OrderBy(d => d.CompanyName).Select(d => new { d.CompanyName, d.RoleTitle }).ToListAsync()).Select(d => $"{d.CompanyName} ({d.RoleTitle})").ToList());
+
+    /// <summary>Removes the sample students, and the sample officer and their drives when asked. Everything belonging to them goes too.</summary>
+    public async Task RemoveSampleDataAsync(bool withOfficer)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (withOfficer) await SampleDrives.ExecuteDeleteAsync();
+        var going = SampleUsers.Where(u => withOfficer || u.Role == UserRole.Student);
+        await db.Outbox.Where(o => going.Any(u => u.Id == o.UserId)).ExecuteDeleteAsync();
+        await going.ExecuteDeleteAsync();
+        // Without this mark, an empty database would get the samples again at the next start.
+        if (!await db.Secrets.AnyAsync(s => s.Name == Seeder.RemovedMark)) db.Secrets.Add(new AppSecret { Name = Seeder.RemovedMark, Value = DateTime.UtcNow.ToString("O") });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     // ---------- Any account ----------
@@ -208,6 +236,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
         s.TwelfthPercent = f.TwelfthPercent;
         s.ActiveBacklogs = f.ActiveBacklogs;
         s.Phone = f.Phone;
+        s.PersonalEmail = string.IsNullOrWhiteSpace(f.PersonalEmail) ? null : f.PersonalEmail.Trim();
     }
 
     private static string MatchDepartment(string text) =>
@@ -218,6 +247,6 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     private static StudentForm Academic(StudentProfile s) => new()
     {
         FullName = s.User.FullName, Email = s.User.Email, RollNumber = s.RollNumber, Department = s.Department, Program = s.Program, GraduationYear = s.GraduationYear,
-        Cgpa = s.Cgpa, TenthPercent = s.TenthPercent, TwelfthPercent = s.TwelfthPercent, ActiveBacklogs = s.ActiveBacklogs, Phone = s.Phone
+        Cgpa = s.Cgpa, TenthPercent = s.TenthPercent, TwelfthPercent = s.TwelfthPercent, ActiveBacklogs = s.ActiveBacklogs, Phone = s.Phone, PersonalEmail = s.PersonalEmail
     };
 }

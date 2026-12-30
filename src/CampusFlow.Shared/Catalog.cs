@@ -4,9 +4,9 @@ namespace CampusFlow.Shared;
 public static class Catalog
 {
     public static readonly string[] Departments =
-        ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI & DS", "BIOTECH", "MBA", "MCA"];
+        ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI & DS", "AI", "DS", "ML", "BIOTECH", "MBA", "MCA"];
 
-    public static readonly string[] Programs = ["B.Tech", "M.Tech", "MBA", "MCA"];
+    public static readonly string[] Programs = ["B.Tech", "B.E.", "M.Tech", "M.E.", "MBA", "MCA"];
 
     public static readonly string[] DefaultStages =
         ["Online assessment", "Technical interview", "HR interview"];

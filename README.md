@@ -94,8 +94,8 @@ In Render, set `FRONTEND_URL` to the exact Vercel address, such as `https://camp
 | `DATABASE_URL` | PostgreSQL address. The Render Blueprint sets it. |
 | `FRONTEND_URL` | Website address, used for access control and links in messages |
 | `ALLOWED_ORIGINS` | Extra website addresses, separated by commas |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin, created when no admin exists |
-| `SEED_DEMO_DATA`, `DEMO_PASSWORD` | Adds sample data to an empty database. Use `false` for a real college. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The only admin, created on the first start. Changing these later does nothing, and the database refuses a second admin. |
+| `SEED_DEMO_DATA`, `DEMO_PASSWORD` | Adds sample data to an empty database. For a real college, use `false`, or remove it later as admin on the Students page. |
 | `AUTH_RATE_LIMIT` | Sign-in requests allowed per minute from one internet address (default 600, as a campus often shares one) |
 | `COLLEGE_NAME`, `CAMPUS_TIMEZONE` | Sender name, and the time zone in messages (default `Asia/Kolkata`) |
 | `EMAIL_FROM` | Sender address. Email stays off until this and one option below are set. |
@@ -139,6 +139,13 @@ Sample courses are added only with the rest of the sample data, to an empty data
 - An offer left unanswered at its deadline stays open to the officer, who can give more time or withdraw it.
 - While a student holds an offer, their stage result cannot be changed and the drive cannot be cancelled.
 - To upload many letters at once, put each roll number in its file name, such as `23CF001 offer.pdf`.
+
+## Accounts
+
+- Everyone uses the same sign-in page, and lands in their own area.
+- **Admin**: one, from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. There is no way to add another. Without email set up, a forgotten admin password cannot be reset from the site, so keep it safe.
+- **Officers**: added by the admin, who sends each one a link.
+- **Students**: added or imported by an officer. The first password is the part of their email before the @, usually the roll number. It only opens the page where they choose their own, and then stops working. Ask students to sign in soon, because until then a classmate could do it for them.
 
 ## Placement reports
 

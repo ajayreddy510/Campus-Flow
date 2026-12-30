@@ -1,8 +1,13 @@
 @page "/manage/students"
 @attribute [Authorize(Roles = "Officer,Admin")]
 @inherits PageBase
+@inject Session Session
 <PageTitle>Students · CampusFlow</PageTitle>
-<div class="page-head"><div class="grow"><h1 tabindex="-1">Students</h1><p>New accounts get a link to choose their own password.</p></div><button type="button" class="btn" @onclick="@(() => _dialog = "import")"><Icon Name="upload" />Import</button><button type="button" class="btn btn-primary" @onclick="() => Edit(null)"><Icon Name="plus" />Add student</button></div>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Students</h1><p>To sign in the first time, students use the part of their email before the &#64; as the password. They then choose their own.</p></div><button type="button" class="btn" @onclick="@(() => _dialog = "import")"><Icon Name="upload" />Import</button><button type="button" class="btn btn-primary" @onclick="() => Edit(null)"><Icon Name="plus" />Add student</button></div>
+@if (_sample is { } left && (left.Students > 0 || left.Officer || left.Drives.Count > 0))
+{
+    <div class="note sample-note"><span class="grow">@(left.Students > 0 ? $"{Fmt.Plural(left.Students, "sample student")} came with the site." : "The sample officer and drives are still here.") Remove the samples before real students join.</span><button type="button" class="btn btn-sm" @onclick="@(() => _dialog = "sample")">Remove sample data</button></div>
+}
 <form class="filters" @onsubmit="() => Go(1)">
     <label class="search"><Icon Name="search" /><span class="sr-only">Search students</span><input type="search" placeholder="Name, email or roll number" @bind="_search" /></label>
     <label class="select-inline">Department <select value="@_dept" @onchange="@(e => { _dept = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">All</option>@foreach (var d in Catalog.Departments) { <option value="@d">@d</option> }</select></label>
@@ -18,7 +23,7 @@
             <tbody>
                 @foreach (var s in _p.Items)
                 {
-                    <tr @key="s.Account.Id"><td><strong>@s.Account.FullName</strong> @if (s.Placed) { <Pill Tone="good">Placed</Pill> }<br /><span class="muted">@s.Academic.RollNumber<br />@s.Account.Email</span></td><td>@s.Academic.Department</td><td>@s.Academic.GraduationYear</td><td>@Fmt.Num(s.Academic.Cgpa)</td><td>@s.Academic.ActiveBacklogs</td>
+                    <tr @key="s.Account.Id"><td><strong>@s.Account.FullName</strong> @if (s.Placed) { <Pill Tone="good">Placed</Pill> }<br /><span class="muted">@s.Academic.RollNumber<br />@s.Account.Email</span></td><td>@s.Academic.Department</td><td>@s.Academic.GraduationYear</td><td>@Fmt.Mark(s.Academic.Cgpa)</td><td>@s.Academic.ActiveBacklogs</td>
                         <td><Pill Tone="@(!s.Account.IsActive ? "bad" : s.Account.IsActivated ? "good" : "warn")">@(!s.Account.IsActive ? "Deactivated" : s.Account.IsActivated ? "Active" : "Not activated")</Pill></td>
                         <td><AccountActions Account="s.Account" OnEdit="() => Edit(s)" OnLink="ShowLink" OnChanged="Refresh" /></td></tr>
                 }
@@ -36,6 +41,7 @@
             <div class="field"><label for="e">Email</label><InputText id="e" type="email" @bind-Value="_f.Email" /><ValidationMessage For="() => _f.Email" /></div>
             <div class="field"><label for="r">Roll number</label><InputText id="r" @bind-Value="_f.RollNumber" /><ValidationMessage For="() => _f.RollNumber" /></div>
             <div class="field"><label for="ph">Phone</label><InputText id="ph" @bind-Value="_f.Phone" /></div>
+            <div class="field"><label for="pe">Personal email</label><InputText id="pe" type="email" @bind-Value="_f.PersonalEmail" /><ValidationMessage For="() => _f.PersonalEmail" /></div>
             <div class="field"><label for="d">Department</label><InputSelect id="d" @bind-Value="_f.Department"><option value="">Choose</option>@foreach (var d in Catalog.Departments.Union(_f.Department.Length > 0 ? [_f.Department] : [])) { <option value="@d">@d</option> }</InputSelect><ValidationMessage For="() => _f.Department" /></div>
             <div class="field"><label for="p">Program</label><InputSelect id="p" @bind-Value="_f.Program">@foreach (var p in Catalog.Programs.Union([_f.Program])) { <option value="@p">@p</option> }</InputSelect></div>
             <div class="field"><label for="y">Graduation year</label><InputNumber id="y" @bind-Value="_f.GraduationYear" /><ValidationMessage For="() => _f.GraduationYear" /></div>
@@ -50,8 +56,19 @@
 @if (_dialog == "import")
 {
     <Modal Title="Import students" Wide OnClose="Close">
-        <ImportPanel Path="admin/students/import" TemplatePath="admin/students/import/template" OnImported="Refresh" Help="Students are matched by roll number: existing records are updated and new ones get an account. Nothing is saved until you confirm." />
+        <ImportPanel Path="admin/students/import" TemplatePath="admin/students/import/template" OnImported="Refresh" Help="Students are matched by roll number: existing records are updated and new ones get an account. Empty cells and missing columns keep what is there, so marks can be added later with just roll numbers. Nothing is saved until you confirm." />
     </Modal>
+}
+@if (_dialog == "sample" && _sample is { } sample)
+{
+    <Confirm Title="Remove sample data?" Message="@($"This permanently deletes {Fmt.Plural(sample.Students, "sample student")} (emails ending in @campusflow.example) with their registrations, offers and results. Your own students are not touched.")" Action="Delete permanently" Danger Busy="Busy" OnConfirm="RemoveSamples" OnCancel="Close">
+        @if (sample.Officer || sample.Drives.Count > 0)
+        {
+            <label class="check mt"><input type="checkbox" @bind="_withOfficer" />Also delete the sample officer and the drives made with that account</label>
+            @if (sample.Drives.Count > 0) { <p class="muted">@string.Join(", ", sample.Drives)</p> }
+        }
+        <p class="muted mt">Assessments and training courses stay. You can delete those on their own pages.</p>
+    </Confirm>
 }
 @if (_link != null) { <LinkModal Link="_link" OnClose="() => _link = null" /> }
 @code {
@@ -62,18 +79,34 @@
     private int? _editId;
     private StudentForm _f = new();
     private AccountLinkDto? _link;
+    private SampleDataDto? _sample;
+    private bool _withOfficer = true;
     private int Pages => Math.Max(1, (int)Math.Ceiling(_p!.Total / (double)_p.PageSize));
 
     protected override Task OnInitializedAsync() => Fetch();
     private Task Go(int page) { _page = page; return Fetch(); }
     private Task Fetch() => Load(Refresh);
     private async Task Refresh() => _p = await Api.Get<PagedResult<StudentAccountDto>>($"admin/students?page={_page}&search={Uri.EscapeDataString(_search)}&department={Uri.EscapeDataString(_dept)}&year={_year}");
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_sample != null || Session.User?.Role != UserRole.Admin) return;
+        // Only a reminder, so the page works without it.
+        try { _sample = await Api.Get<SampleDataDto>("admin/sample-data"); } catch (ApiError) { }
+    }
+    private Task RemoveSamples() => Run(async () =>
+    {
+        await Api.Delete($"admin/sample-data?withOfficer={_withOfficer}");
+        Close();
+        _page = 1;
+        _sample = await Api.Get<SampleDataDto>("admin/sample-data");
+        await Refresh();
+    }, "Sample data removed.");
     private void Close() => _dialog = null;
     private void ShowLink(AccountLinkDto l) => _link = l;
     private void Edit(StudentAccountDto? s)
     {
         var a = s?.Academic;
-        _f = a == null ? new() : new() { FullName = a.FullName, Email = a.Email, RollNumber = a.RollNumber, Department = a.Department, Program = a.Program, GraduationYear = a.GraduationYear, Cgpa = a.Cgpa, TenthPercent = a.TenthPercent, TwelfthPercent = a.TwelfthPercent, ActiveBacklogs = a.ActiveBacklogs, Phone = a.Phone };
+        _f = a == null ? new() : new() { FullName = a.FullName, Email = a.Email, RollNumber = a.RollNumber, Department = a.Department, Program = a.Program, GraduationYear = a.GraduationYear, Cgpa = a.Cgpa, TenthPercent = a.TenthPercent, TwelfthPercent = a.TwelfthPercent, ActiveBacklogs = a.ActiveBacklogs, Phone = a.Phone, PersonalEmail = a.PersonalEmail };
         (_editId, _dialog) = (s?.Account.Id, "edit");
     }
     private Task Save() => Run(async () =>

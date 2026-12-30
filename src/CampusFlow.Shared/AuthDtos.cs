@@ -47,7 +47,8 @@ public class ChangePasswordRequest
 
 public record UserDto(int Id, string Email, string FullName, UserRole Role);
 
-public record AuthResponse(string AccessToken, DateTime ExpiresAt, string RefreshToken, UserDto User);
+/// <summary>A session. After a student's first password there is no session yet: the tokens are empty and ChoosePasswordToken opens the page to choose their own.</summary>
+public record AuthResponse(string AccessToken, DateTime ExpiresAt, string RefreshToken, UserDto User, string? ChoosePasswordToken = null);
 
 public record TokenInfoDto(string FullName, string Email, bool IsActivation);
 

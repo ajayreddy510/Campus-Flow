@@ -1,0 +1,17 @@
+# Monthly pull requests for small updates. New .NET major versions are moved to by hand.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories: ["/src/*", "/tests/*"]
+    schedule:
+      interval: monthly
+    groups:
+      packages:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

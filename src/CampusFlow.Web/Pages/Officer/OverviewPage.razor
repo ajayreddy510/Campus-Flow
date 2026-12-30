@@ -24,7 +24,7 @@
                     @foreach (var d in _d.Drives)
                     {
                         <tr><td><a href="/manage/drives/@d.DriveId">@d.Name</a></td><td class="nowrap"><Pill Tone="@Fmt.Tone(d.Status)">@d.Status</Pill> <small class="muted">@(d.Status == DriveStatus.Open ? Fmt.Left(d.Deadline) : "")</small></td>
-                            <td><span class="mini-bar" role="img" aria-label="@($"{d.Responded} of {d.Eligible} responded")"><span style="width:@(d.Eligible == 0 ? 0 : 100 * d.Responded / d.Eligible)%"></span></span> @d.Responded of @d.Eligible</td>
+                            <td class="nowrap"><span class="mini-bar" role="img" aria-label="@($"{d.Responded} of {d.Eligible} responded")"><span style="width:@(d.Eligible == 0 ? 0 : 100 * d.Responded / d.Eligible)%"></span></span> @d.Responded of @d.Eligible</td>
                             <td>@(d.Eligible - d.Responded)</td><td>@d.Registered</td><td>@d.Selected</td></tr>
                     }
                 </tbody>

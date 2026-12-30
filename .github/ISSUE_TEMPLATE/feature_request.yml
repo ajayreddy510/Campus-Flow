@@ -1,0 +1,14 @@
+name: Suggest an improvement
+description: Describe something CampusFlow should do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard to do today, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

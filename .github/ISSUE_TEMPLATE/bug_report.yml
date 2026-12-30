@@ -1,0 +1,32 @@
+name: Something is not working
+description: Report a problem with the website or the API
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Leave out real names, roll numbers, emails, marks and passwords, and hide them in screenshots. For a security problem, use the **Security** tab instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Sign in as a student
+        2. Open ...
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Who were you signed in as?
+      options: [Student, Placement officer, Admin, Not signed in]
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      placeholder: Chrome on Android

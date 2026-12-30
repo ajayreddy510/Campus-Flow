@@ -12,7 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace CampusFlow.Api.Services;
 
-public class AuthService(AppDbContext db, UserRepository users, SigningKeyService keys, AppOptions options, NotificationService notifications)
+public class AuthService(AppDbContext db, UserRepository users, SigningKeyService keys, AppOptions options, NotificationService notifications, TwoStepService twoStep)
 {
     private static readonly TimeSpan AccessLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(14);
@@ -38,15 +38,16 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
         if (firstPassword) return await StartFirstSignInAsync(user!);
         if (user?.PasswordHash == null || !ok)
         {
-            if (user != null)
-            {
-                user.FailedLogins++;
-                if (user.FailedLogins >= MaxFailures) (user.FailedLogins, user.LockedUntil) = (0, now + LockDuration);
-                await db.SaveChangesAsync();
-            }
+            if (user != null) await CountFailureAsync(user);
             throw new ApiException(401, "Email or password is incorrect. If your account is new, use the activation link first.");
         }
         if (!user.IsActive) throw ApiException.Forbidden("This account has been deactivated. Contact the placement office.");
+        if (user.TwoStepOn)
+        {
+            // Wrong codes count towards the lock too, so nobody can try them all.
+            if (string.IsNullOrWhiteSpace(req.Code)) return NeedsCode(user);
+            if (!await twoStep.CheckAsync(user, req.Code)) { await CountFailureAsync(user); throw new ApiException(401, "That code is not right. Wait for a new one and try again."); }
+        }
 
         (user.FailedLogins, user.LockedUntil, user.LastLoginAt) = (0, null, now);
         return await IssueAsync(user);
@@ -109,8 +110,12 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
         user.PasswordHash = HashPassword(req.Password);
         user.ActivatedAt ??= now;
         (user.FailedLogins, user.LockedUntil, user.LastLoginAt) = (0, null, now);
+        LogAs(user, "Chose a password using a link or first sign-in");
         await db.RefreshTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync();
-        return await IssueAsync(user);
+        if (!user.TwoStepOn) return await IssueAsync(user);
+        // A link replaces the password only, never the second step.
+        await db.SaveChangesAsync();
+        return NeedsCode(user);
     }
 
     public async Task ForgotPasswordAsync(string email)
@@ -160,8 +165,79 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
             throw ApiException.BadRequest("Your current password is incorrect.");
         RequireOwnPassword(user, req.NewPassword);
         user.PasswordHash = HashPassword(req.NewPassword);
+        LogAs(user, "Changed their password");
         await db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
         return await IssueAsync(user);
+    }
+
+    // ---------- Two-step sign-in, for staff ----------
+
+    public async Task<TwoStepStatusDto> TwoStepStatusAsync(int userId)
+    {
+        var user = await RequireAsync(userId);
+        return new(user.TwoStepOn, user.TwoStepOn ? await twoStep.CodesLeftAsync(userId) : 0);
+    }
+
+    /// <summary>Makes a new secret. Nothing changes at sign-in until a code from it is confirmed.</summary>
+    public async Task<TwoStepSetupDto> StartTwoStepAsync(int userId, string password)
+    {
+        var user = await RequireAsync(userId);
+        if (user.TwoStepOn) throw ApiException.Conflict("Two-step sign-in is already on.");
+        await RequirePasswordAsync(user, password);
+        user.TwoStepSecret = Totp.NewSecret();
+        await db.SaveChangesAsync();
+        using var qr = QRCoder.QRCodeGenerator.GenerateQrCode(Totp.Address(user.TwoStepSecret, user.Email), QRCoder.QRCodeGenerator.ECCLevel.M);
+        return new(user.TwoStepSecret, "data:image/png;base64," + Convert.ToBase64String(new QRCoder.PngByteQRCode(qr).GetGraphic(6)));
+    }
+
+    public async Task<TwoStepOnDto> ConfirmTwoStepAsync(int userId, TwoStepCodeRequest req)
+    {
+        var user = await RequireAsync(userId);
+        if (user.TwoStepOn) throw ApiException.Conflict("Two-step sign-in is already on.");
+        await RequirePasswordAsync(user, req.Password);
+        if (!await twoStep.CheckAsync(user, req.Code)) throw ApiException.BadRequest("That code is not right. Check that your phone's clock is set automatically, then try the next code.");
+        user.TwoStepOn = true;
+        var codes = await twoStep.NewCodesAsync(user);
+        LogAs(user, "Turned on two-step sign-in");
+        // Other devices signed in with the password alone.
+        await db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
+        return new(codes, await IssueAsync(user));
+    }
+
+    public async Task StopTwoStepAsync(int userId, TwoStepCodeRequest req)
+    {
+        var user = await RequireAsync(userId);
+        if (!user.TwoStepOn) return;
+        await RequirePasswordAsync(user, req.Password);
+        if (!await twoStep.CheckAsync(user, req.Code)) { await CountFailureAsync(user); throw ApiException.BadRequest("That code is not right. Wait for a new one and try again."); }
+        await twoStep.TurnOffAsync(user);
+        LogAs(user, "Turned off two-step sign-in");
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<User> RequireAsync(int id) => await users.FindAsync(id) ?? throw ApiException.NotFound("Account");
+
+    private async Task RequirePasswordAsync(User user, string password)
+    {
+        if (user.LockedUntil > DateTime.UtcNow) throw new ApiException(429, "Too many failed attempts. Try again in a few minutes.");
+        if (Hasher.VerifyHashedPassword(user, user.PasswordHash ?? DummyHash, password) != PasswordVerificationResult.Failed) return;
+        await CountFailureAsync(user);
+        throw ApiException.BadRequest("Your password is incorrect.");
+    }
+
+    private Task CountFailureAsync(User user)
+    {
+        user.FailedLogins++;
+        if (user.FailedLogins >= MaxFailures) (user.FailedLogins, user.LockedUntil) = (0, DateTime.UtcNow + LockDuration);
+        return db.SaveChangesAsync();
+    }
+
+    private static AuthResponse NeedsCode(User user) => new("", DateTime.UtcNow, "", new(user.Id, user.Email, user.FullName, user.Role), NeedsCode: true);
+
+    private void LogAs(User user, string detail)
+    {
+        db.Actor ??= new(user.Id, user.FullName, user.Role);
+        db.Log(ActivityArea.Accounts, ActivityTrail.Name(user), detail);
     }
 
     private async Task<UserToken> FindLinkAsync(string token)

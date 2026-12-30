@@ -6,6 +6,10 @@
     <div class="page-head">
         <div><h1 tabindex="-1">Hello, @_d!.FullName.Split(' ')[0]</h1><p>@_d.Department · CGPA @(_d.Cgpa == 0 ? "not added yet" : Fmt.Num(_d.Cgpa))@(_d.Placed ? " · Placed" : "")</p></div>
     </div>
+    @if (_d.Marks == MarksStatus.Returned || _d.MarksMissing && _d.Marks != MarksStatus.Pending)
+    {
+        <div class="note call"><Icon Name="edit" /><span class="grow">@(_d.Marks == MarksStatus.Returned ? "The placement office asked you to correct your marks." : "Add your marks. Most drives need them to decide whether you are eligible.")</span><a class="btn btn-sm" href="/profile">@(_d.Marks == MarksStatus.Returned ? "Correct marks" : "Add marks")</a></div>
+    }
     @foreach (var o in _d.OffersToAnswer)
     {
         <div class="note call"><Icon Name="star" /><span class="grow">You have an offer from <strong>@o.CompanyName</strong>. Reply by @Fmt.When(o.RespondBy).</span><a class="btn btn-sm" href="/offers">See the offer</a></div>

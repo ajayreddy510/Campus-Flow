@@ -1,0 +1,42 @@
+@page "/manage/sign-ins"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+<PageTitle>Who has signed in · CampusFlow</PageTitle>
+<a class="back" href="/manage/students">← Students</a>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Who has signed in</h1><p>Students count as signed in once they have chosen their own password.</p></div>
+    <button type="button" class="btn btn-primary" disabled="@(Busy || Waiting == 0)" @onclick="@(() => Run(() => Api.Download($"admin/sign-ins/export?year={_year}", "not-signed-in.xlsx")))"><Icon Name="download" />List of those who have not</button></div>
+@if (_d != null) { <div class="filters"><label class="select-inline">Class of <select value="@_year" @onchange="@(e => { _year = e.Value?.ToString() ?? ""; return Fetch(); })"><option value="">All years</option>@foreach (var y in _d.Years) { <option value="@y">@y</option> }</select></label></div> }
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (Students == 0) { <Empty Icon="users" Title="No students yet" Text="Add or import students first." /> }
+    else
+    {
+        <div class="stats">
+            <div class="stat"><b>@SignedIn <small>of @Students</small></b><span>have signed in (@Fmt.Num(Math.Round(100.0 * SignedIn / Students, 1))%)</span></div>
+            <div class="stat @(Waiting > 0 ? "stat-call" : "")"><b>@Waiting</b><span>have not signed in yet</span></div>
+            <div class="stat"><b>@WithMarks</b><span>have all their marks on record</span></div>
+        </div>
+        <section class="card"><h2>By department</h2>
+            <div class="table-wrap"><table class="table num-table">
+                <thead><tr><th>Department</th><th>Signed in</th><th>Not yet</th><th>Marks missing</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _d!.Departments)
+                    {
+                        <tr><th scope="row">@r.Department</th><td class="nowrap"><span class="mini-bar" role="img" aria-label="@($"{r.SignedIn} of {r.Students} signed in")"><span style="width:@(100 * r.SignedIn / r.Students)%"></span></span> @r.SignedIn of @r.Students</td>
+                            <td>@if (r.Students > r.SignedIn) { <a href="@List(r, "waiting")">@(r.Students - r.SignedIn)</a> } else { <text>0</text> }</td><td>@if (r.Students > r.WithMarks) { <a href="@List(r, "no-marks")">@(r.Students - r.WithMarks)</a> } else { <text>0</text> }</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        </section>
+    }
+</AsyncView>
+@code {
+    private SignInProgressDto? _d;
+    private string _year = "";
+    private int Students => _d?.Departments.Sum(r => r.Students) ?? 0;
+    private int SignedIn => _d?.Departments.Sum(r => r.SignedIn) ?? 0;
+    private int WithMarks => _d?.Departments.Sum(r => r.WithMarks) ?? 0;
+    private int Waiting => Students - SignedIn;
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () => _d = await Api.Get<SignInProgressDto>($"admin/sign-ins?year={_year}"));
+    private string List(SignInRowDto r, string status) => $"/manage/students?status={status}&department={Uri.EscapeDataString(r.Department)}&year={_year}";
+}

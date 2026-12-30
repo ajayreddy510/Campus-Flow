@@ -26,4 +26,7 @@ public class ResumeFile
     public int Size { get; set; }
     public byte[] Content { get; set; } = [];
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Skills read from the PDF, separated by "|". Null when it has not been read; empty when nothing was found.</summary>
+    public string? FoundSkills { get; set; }
+    public bool Readable { get; set; }
 }

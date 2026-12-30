@@ -25,10 +25,10 @@ public class PlacementDriveService(
         var all = await registrations.ForStudentAsync(studentId);
         var mine = all.ToDictionary(r => r.DriveId, r => r.Status);
         var responses = (await drives.ResponsesForStudentAsync(studentId)).ToDictionary(r => r.DriveId);
-        var offers = all.Where(DriveRegistration.HoldsOffer.Compile()).Select(r => r.DriveId).ToList();
+        var (held, policy) = ((await users.OffersHeldAsync(studentId))[studentId].ToList(), await users.PolicyAsync());
         return (await drives.ListAsync(includeDrafts: false)).Select(d => Summary(d, 0) with
         {
-            Eligible = EligibilityEvaluator.Evaluate(d, student, offers.Any(o => o != d.Id)).Eligible,
+            Eligible = EligibilityEvaluator.Evaluate(d, student, OfferStanding.For(held, d.Id, policy)).Eligible,
             MyStatus = mine.TryGetValue(d.Id, out var s) ? s : null,
             Declined = responses.TryGetValue(d.Id, out var r) && r.DeclinedAt != null
         }).ToList();
@@ -47,7 +47,7 @@ public class PlacementDriveService(
         var student = await RequireStudentAsync(studentId);
         var response = await RecordViewAsync(id, studentId);
         var mine = await registrations.FindAsync(id, studentId);
-        var eligibility = EligibilityEvaluator.Evaluate(d, student, await users.IsPlacedAsync(studentId, id));
+        var eligibility = EligibilityEvaluator.Evaluate(d, student, await StandingAsync(studentId, id));
         var booked = await BookedTimesAsync(studentId);
         var detail = Detail(d, 0, eligibility, mine == null ? null : Mine(mine), response.DeclinedAt != null);
         return detail with { Stages = WithTimes(detail.Stages, booked) };
@@ -74,7 +74,7 @@ public class PlacementDriveService(
         if (d.Status == DriveStatus.Draft) throw ApiException.NotFound("Drive");
         if (!d.IsAccepting(DateTime.UtcNow)) throw ApiException.Conflict("Registration for this drive has closed.");
         var student = await RequireStudentAsync(studentId);
-        var check = EligibilityEvaluator.Evaluate(d, student, await users.IsPlacedAsync(studentId, id));
+        var check = EligibilityEvaluator.Evaluate(d, student, await StandingAsync(studentId, id));
         if (!check.Eligible)
             throw ApiException.Forbidden("You do not meet the criteria: " + string.Join(", ", check.Checks.Where(c => !c.Passed).Select(c => c.Label.ToLowerInvariant())) + ".");
 
@@ -263,8 +263,8 @@ public class PlacementDriveService(
 
     public async Task<List<StudentProfile>> EligibleStudentsAsync(PlacementDrive d)
     {
-        var placed = await users.PlacedStudentIdsAsync(d.Id);
-        return (await users.ActiveStudentsAsync()).Where(s => EligibilityEvaluator.IsEligible(d, s, placed.Contains(s.UserId))).ToList();
+        var (held, policy) = (await users.OffersHeldAsync(), await users.PolicyAsync());
+        return (await users.ActiveStudentsAsync()).Where(s => EligibilityEvaluator.IsEligible(d, s, OfferStanding.For(held[s.UserId], d.Id, policy))).ToList();
     }
 
     public async Task<AssuranceDto> AssuranceAsync(int id)
@@ -288,13 +288,14 @@ public class PlacementDriveService(
     public async Task<List<DriveProgressDto>> ProgressAsync(List<PlacementDrive> list)
     {
         var ids = list.Select(d => d.Id).ToList();
-        var (students, offers) = (await users.EligibilityProfilesAsync(), await users.OfferDrivesAsync());
+        var (students, offers) = (await users.EligibilityProfilesAsync(), await users.OffersHeldAsync());
+        var policy = await users.PolicyAsync();
         var (registered, declined) = (await registrations.StudentIdsAsync(ids), await drives.DeclinedIdsAsync(ids));
         var selected = await registrations.SelectedCountsAsync(ids);
         return list.Select(d =>
         {
             var responded = registered[d.Id].Concat(declined[d.Id]).ToHashSet();
-            var eligible = students.Where(s => EligibilityEvaluator.IsEligible(d, s, offers[s.UserId].Any(o => o != d.Id))).ToList();
+            var eligible = students.Where(s => EligibilityEvaluator.IsEligible(d, s, OfferStanding.For(offers[s.UserId], d.Id, policy))).ToList();
             return new DriveProgressDto(d.Id, d.DisplayName, d.Status, d.RegistrationDeadline, eligible.Count, eligible.Count(s => responded.Contains(s.UserId)), registered[d.Id].Count(), selected.GetValueOrDefault(d.Id));
         }).ToList();
     }
@@ -313,6 +314,9 @@ public class PlacementDriveService(
     }
 
     // ---------- Helpers ----------
+
+    private async Task<OfferStanding> StandingAsync(int studentId, int driveId) =>
+        OfferStanding.For((await users.OffersHeldAsync(studentId))[studentId], driveId, await users.PolicyAsync());
 
     private async Task<DriveResponse> RecordViewAsync(int driveId, int studentId, bool save = true)
     {

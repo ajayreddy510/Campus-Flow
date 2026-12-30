@@ -40,8 +40,9 @@ public static class AuthDependencies
                     {
                         var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
                         var id = ctx.Principal!.Id();
-                        var user = await db.Users.Where(u => u.Id == id).Select(u => new { u.IsActive, u.Role }).FirstOrDefaultAsync();
+                        var user = await db.Users.Where(u => u.Id == id).Select(u => new { u.IsActive, u.Role, u.FullName }).FirstOrDefaultAsync();
                         if (user is not { IsActive: true } || !ctx.Principal!.IsInRole(user.Role.ToString())) ctx.Fail("Account is not active.");
+                        else db.Actor = new(id, user.FullName, user.Role);
                     }
                 };
             });

@@ -23,6 +23,48 @@ namespace CampusFlow.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CampusFlow.Api.Models.ActivityEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ActorRole")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("Activity");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.AppSecret", b =>
                 {
                     b.Property<string>("Name")
@@ -566,6 +608,70 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("LessonProgress");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.MarksProof", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("StudentId");
+
+                    b.ToTable("MarksProofs");
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.MarksRequest", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ActiveBacklogs")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Cgpa")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("TenthPercent")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("TwelfthPercent")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("StudentId");
+
+                    b.HasIndex("Status", "SubmittedAt");
+
+                    b.ToTable("MarksRequests");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -728,6 +834,28 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("Outbox");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.PastYear", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("AveragePackage")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("HighestPackage")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Placed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Students")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("PastYears");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.PlacementDrive", b =>
                 {
                     b.Property<int>("Id")
@@ -821,6 +949,22 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("Drives");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.PlacementPolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("HigherPackageLpa")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("IncreasePercent")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Policies");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.PushSubscriptionRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -901,6 +1045,29 @@ namespace CampusFlow.Api.Data.Migrations
                     b.ToTable("Questions");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.RecoveryCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("RecoveryCodes");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.RefreshToken", b =>
                 {
                     b.Property<int>("Id")
@@ -945,6 +1112,12 @@ namespace CampusFlow.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<string>("FoundSkills")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Readable")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Size")
                         .HasColumnType("integer");
@@ -1095,6 +1268,15 @@ namespace CampusFlow.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<long>("TwoStepLastStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("TwoStepOn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("TwoStepSecret")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -1321,6 +1503,26 @@ namespace CampusFlow.Api.Data.Migrations
                     b.Navigation("Lesson");
                 });
 
+            modelBuilder.Entity("CampusFlow.Api.Models.MarksProof", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.StudentProfile", null)
+                        .WithOne()
+                        .HasForeignKey("CampusFlow.Api.Models.MarksProof", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.MarksRequest", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.StudentProfile", "Student")
+                        .WithOne()
+                        .HasForeignKey("CampusFlow.Api.Models.MarksRequest", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("CampusFlow.Api.Models.Notification", b =>
                 {
                     b.HasOne("CampusFlow.Api.Models.User", null)
@@ -1366,6 +1568,17 @@ namespace CampusFlow.Api.Data.Migrations
                         .HasForeignKey("AssessmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("CampusFlow.Api.Models.RecoveryCode", b =>
+                {
+                    b.HasOne("CampusFlow.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("CampusFlow.Api.Models.RefreshToken", b =>

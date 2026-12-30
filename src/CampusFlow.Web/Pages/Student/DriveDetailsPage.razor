@@ -57,7 +57,7 @@
                     <button type="button" class="btn btn-primary btn-block" disabled="@Busy" @onclick="Register">Register for this drive</button>
                     @if (!_d.Declined) { <button type="button" class="btn btn-block" disabled="@Busy" @onclick="@(() => _dialog = "decline")">Not interested</button> }
                 }
-                else if (_d.AcceptingRegistrations) { <h2>You are not eligible</h2><p class="muted">The rules you do not meet are marked below. If your record is wrong, contact the placement office.</p> }
+                else if (_d.AcceptingRegistrations) { <h2>You are not eligible</h2><p class="muted">The rules you do not meet are marked below. If your marks are missing or wrong, <a href="/profile">send them from your profile</a>.</p> }
                 else { <h2>Registration has closed</h2><p class="muted">This drive is no longer accepting registrations.</p> }
             </section>
             <section class="card">
@@ -65,10 +65,11 @@
                 <ul class="checks">
                     @foreach (var c in _d.Eligibility!.Checks)
                     {
-                        <li class="@(c.Passed ? "ok" : "no")"><Icon Name="@(c.Passed ? "check" : "x")" /><span>@c.Label</span><b>@c.Actual</b><small>@(c.Required == "Any" ? "any" : "needs " + (c.Required is "None" or "No existing offer" ? c.Required.ToLowerInvariant() : c.Required))</small><span class="sr-only">@(c.Passed ? "Met" : "Not met")</span></li>
+                        <li class="@(c.Passed ? "ok" : "no")"><Icon Name="@(c.Passed ? "check" : "x")" /><span>@c.Label</span><b>@c.Actual</b><small>@(c.Required == "Any" ? "any" : "needs " + (c.Required == "None" || c.Required.StartsWith("No existing offer") ? "n" + c.Required[1..] : c.Required))</small><span class="sr-only">@(c.Passed ? "Met" : "Not met")</span></li>
                     }
                 </ul>
             </section>
+            <SkillMatch @key="Id" DriveId="Id" />
         </aside>
     </div>
 </AsyncView>

@@ -13,6 +13,8 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Timed assessments that save as you go and submit themselves when time runs out
 - Choose, change or give up an interview time once shortlisted, with a reminder the day before
 - PDF resume upload
+- Send CGPA, 10th, 12th and backlogs with a marksheet, and see when they are approved
+- See which skills in a job description their profile and resume do not mention yet
 - Offers page to compare pay and joining dates, download the letter, and accept or decline
 - Recorded training courses that save your place, with suggestions based on weak test and mock interview results
 - Mock interviews by voice or typing, with rule-based feedback and model answers
@@ -28,11 +30,14 @@ Built entirely on .NET 10: ASP.NET Core Web API, Entity Framework Core with Post
 - Assessment builder with five question types, negative marking, attempt limits and result reports
 - Training courses built from YouTube links, video files or notes, with a progress report, export and reminders
 - Student accounts one at a time or by import, with activation and reset links
+- **Marks to check**: compare each student's marks with their marksheet, then approve them or send them back with a reason
+- **Who has signed in**, by department, with a list of those who have not
 - Broadcasts to all students, a department or year, a drive's candidates, or those yet to respond
 - Placement overview by department and year
-- **Reports**: placement figures by department, graduation year, company and package, as an Excel workbook or a printed page or PDF
+- **Reports**: placement figures by department, graduation year, company and package, as an Excel workbook or a printed page or PDF, with a year-by-year comparison
+- Two-step sign-in with an authenticator app
 
-**Admins** can also manage staff accounts.
+**The admin** can also manage staff accounts, set the placement rules, and read the activity log.
 
 ## Run it on your computer
 
@@ -101,6 +106,7 @@ In Render, set `FRONTEND_URL` to the exact Vercel address, such as `https://camp
 | `EMAIL_FROM` | Sender address. Email stays off until this and one option below are set. |
 | `BREVO_API_KEY` | Sends through Brevo's web API. Best on Render's free plan, which blocks SMTP ports. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Sends through any SMTP server |
+| `RESET_ADMIN_TWO_STEP` | Set to `true` for one restart if the admin loses both their phone and recovery codes. The password is still needed. Remove it afterwards. |
 | `JWT_PRIVATE_KEY` | Optional RSA key in PEM form. Otherwise one is generated and kept in the database. |
 
 Without email, everything still works: staff copy activation and reset links from the screen, and messages show in the app.
@@ -147,8 +153,27 @@ Sample courses are added only with the rest of the sample data, to an empty data
 - **Officers**: added by the admin, who sends each one a link.
 - **Students**: added or imported by an officer. The first password is the part of their email before the @, usually the roll number. It only opens the page where they choose their own, and then stops working. Ask students to sign in soon, because until then a classmate could do it for them.
 
+## Marks
+
+- Marks a student sends change nothing until an officer approves them. Officers can still enter or import marks directly.
+- A marksheet is a PDF or photo of up to 2 MB. Only that student and the staff can open it. It is deleted on approval, which keeps personal files and database size down.
+- If a student changes their marks while an officer is checking them, the officer is asked to look again.
+
+## Placement rules
+
+By default a student who holds an offer cannot register for other drives, except where a drive allows it. The admin can also allow drives that pay at least a set package, drives that pay a set percentage more than the student's best offer, or require both. A drive with no yearly package never counts as higher paying.
+
+## Activity log
+
+It records changes to marks, student details, results, offers, drives, accounts and settings, with who made them and when. It starts empty when this version is first deployed. Phone numbers and personal emails are not copied into it. The site has no way to edit it, but someone with access to the database could.
+
+## Skill match
+
+The skills come from a fixed list in `Core/SkillCatalog.cs`, matched against the job description, the student's Skills field and the text of their resume. It cannot read a scanned resume. It is a guide for the student and never affects eligibility.
+
 ## Placement reports
 
+- **Year by year** compares graduation years. Officers can type in figures for classes from before this site was used; these are marked as typed in.
 - Figures cover active accounts, and follow the placement rule under Offers. They always match the overview.
 - Average, median and highest package count every offer held, so a student with two offers counts twice.
 - The Excel workbook also lists every student and every offer. It holds names, emails and pay, so share it with care.
@@ -174,6 +199,8 @@ dotnet ef migrations add DescribeTheChange --project src/CampusFlow.Api --output
 
 - Access tokens are signed with RS256 and last 30 minutes. The public key is at `/.well-known/jwks.json`.
 - Refresh, activation and reset tokens are stored only as hashes. Links work once.
-- Accounts lock for 10 minutes after five wrong passwords. Deactivating an account ends its access at once.
+- Accounts lock for 10 minutes after five wrong passwords or two-step codes. Each code works once.
+- Two-step sign-in is optional for the admin and officers. Recovery codes are stored only as hashes. The authenticator key is stored in the database, which has to read it to check codes.
+- A reset link replaces the password but does not skip the second step. Deactivating an account ends its access at once.
 - Officers cannot create, reset or deactivate staff accounts; only admins can.
 - The server checks eligibility, deadlines and test timing. Correct answers are never sent during a test.

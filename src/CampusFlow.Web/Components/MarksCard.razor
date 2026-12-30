@@ -1,0 +1,82 @@
+@inherits PageBase
+@* Where a student sends marks and a marksheet, and sees how the check went. *@
+<div class="marks-state">
+    @if (Request is { Status: MarksStatus.Pending } p)
+    {
+        <div class="note"><Icon Name="clock" /><span class="grow"><strong>Waiting for the placement office to check your marks.</strong> You sent CGPA @Fmt.Num(p.Marks.Cgpa), 10th @Fmt.Num(p.Marks.TenthPercent)%, 12th @Fmt.Num(p.Marks.TwelfthPercent)% and @Fmt.Plural(p.Marks.ActiveBacklogs, "backlog") on @Fmt.When(p.SubmittedAt).</span></div>
+    }
+    else if (Request is { Status: MarksStatus.Returned } r)
+    {
+        <div class="note bad"><Icon Name="alert" /><span class="grow"><strong>Your marks were sent back:</strong> @r.Reason</span></div>
+    }
+    <div class="actions">
+        <button type="button" class="btn @(Missing || Request?.Status == MarksStatus.Returned ? "btn-primary" : "")" @onclick="Open"><Icon Name="edit" />@(Request?.Status switch { MarksStatus.Pending => "Change what you sent", MarksStatus.Returned => "Correct your marks", _ => Missing ? "Add your marks" : "Update your marks" })</button>
+        @if (Request?.FileName != null) { <button type="button" class="btn btn-quiet" disabled="@Busy" @onclick="@(() => Run(() => Api.Download("me/marks/file", Request.FileName)))"><Icon Name="download" />Your marksheet</button> }
+    </div>
+</div>
+@if (_open)
+{
+    <Modal Title="Send your marks" Wide OnClose="() => _open = false">
+        <EditForm EditContext="_form" OnValidSubmit="Send" class="form-grid">
+            <DataAnnotationsValidator />
+            <p class="span muted">An officer compares these with your marksheet. They count for drives once approved.</p>
+            <div class="field"><label for="m-c">CGPA</label><InputNumber id="m-c" step="any" inputmode="decimal" @bind-Value="Cgpa" /><ValidationMessage For="() => _f.Cgpa" /></div>
+            <div class="field"><label for="m-b">Active backlogs</label><InputNumber id="m-b" inputmode="numeric" @bind-Value="_f.ActiveBacklogs" /><ValidationMessage For="() => _f.ActiveBacklogs" /></div>
+            <div class="field"><label for="m-t">10th %</label><InputNumber id="m-t" step="any" inputmode="decimal" @bind-Value="Tenth" /><ValidationMessage For="() => _f.TenthPercent" /></div>
+            <div class="field"><label for="m-w">12th / diploma %</label><InputNumber id="m-w" step="any" inputmode="decimal" @bind-Value="Twelfth" /><ValidationMessage For="() => _f.TwelfthPercent" /></div>
+            <div class="field span"><span class="label">Marksheet</span>
+                <div class="actions"><label class="btn file-btn"><Icon Name="upload" />@(_file == null && Request?.FileName == null ? "Choose a file" : "Choose another file")<InputFile OnChange="Pick" accept=".pdf,.jpg,.jpeg,.png" disabled="@Busy" /></label><span class="muted wrap">@(_name ?? Request?.FileName ?? "PDF or photo, up to 2 MB")</span></div>
+                <small class="muted">To show all your marks, put the pages in one PDF.</small></div>
+            <div class="actions end span"><button type="button" class="btn" @onclick="() => _open = false">Cancel</button><button class="btn btn-primary" disabled="@Busy">Send for checking</button></div>
+        </EditForm>
+    </Modal>
+}
+@code {
+    [Parameter, EditorRequired] public StudentForm Academic { get; set; } = null!;
+    [Parameter] public MarksRequestDto? Request { get; set; }
+    [Parameter] public EventCallback<MarksRequestDto> RequestChanged { get; set; }
+    private MarksForm _f = new();
+    private EditContext? _form;
+    private bool _open;
+    private byte[]? _file;
+    private string? _name;
+    private bool Missing => Academic.Cgpa == 0 || Academic.TenthPercent == 0 || Academic.TwelfthPercent == 0;
+
+    // A mark nobody has entered shows as an empty box, not as 0.
+    private double? Cgpa { get => Blank(_f.Cgpa); set { _f.Cgpa = value ?? 0; Recheck(nameof(_f.Cgpa)); } }
+    private double? Tenth { get => Blank(_f.TenthPercent); set { _f.TenthPercent = value ?? 0; Recheck(nameof(_f.TenthPercent)); } }
+    private double? Twelfth { get => Blank(_f.TwelfthPercent); set { _f.TwelfthPercent = value ?? 0; Recheck(nameof(_f.TwelfthPercent)); } }
+    private void Recheck(string field) => _form!.NotifyFieldChanged(_form.Field(field));
+    private static double? Blank(double v) => v == 0 ? null : v;
+
+    private void Open()
+    {
+        var m = Request is { Status: not MarksStatus.Approved } r ? r.Marks : new() { Cgpa = Academic.Cgpa, TenthPercent = Academic.TenthPercent, TwelfthPercent = Academic.TwelfthPercent, ActiveBacklogs = Academic.ActiveBacklogs };
+        _f = new() { Cgpa = m.Cgpa, TenthPercent = m.TenthPercent, TwelfthPercent = m.TwelfthPercent, ActiveBacklogs = m.ActiveBacklogs };
+        _form = new(_f);
+        (_open, _file, _name) = (true, null, null);
+    }
+
+    private Task Pick(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > ResumeFileDto.MaxBytes) { Toasts.Error("The marksheet must be 2 MB or smaller."); return Task.CompletedTask; }
+        return Run(async () =>
+        {
+            using var ms = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(ResumeFileDto.MaxBytes)) await stream.CopyToAsync(ms);
+            (_file, _name) = (ms.ToArray(), e.File.Name);
+        });
+    }
+
+    private Task Send()
+    {
+        if (_file == null && Request?.FileName == null) { Toasts.Error("Add your marksheet first."); return Task.CompletedTask; }
+        return Run(async () =>
+        {
+            string Text(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var sent = await Api.UploadForm<MarksRequestDto>("me/marks", new() { ["Cgpa"] = Text(_f.Cgpa), ["TenthPercent"] = Text(_f.TenthPercent), ["TwelfthPercent"] = Text(_f.TwelfthPercent), ["ActiveBacklogs"] = Text(_f.ActiveBacklogs) }, _name, _file);
+            _open = false;
+            await RequestChanged.InvokeAsync(sent);
+        }, "Sent to the placement office.");
+    }
+}

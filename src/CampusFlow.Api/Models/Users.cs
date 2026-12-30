@@ -15,6 +15,11 @@ public class User
     public DateTime? LastLoginAt { get; set; }
     public int FailedLogins { get; set; }
     public DateTime? LockedUntil { get; set; }
+    /// <summary>Two-step sign-in, for staff. The secret exists but does nothing until the first code is confirmed.</summary>
+    public bool TwoStepOn { get; set; }
+    public string? TwoStepSecret { get; set; }
+    /// <summary>The time step of the last code used, so a code works only once.</summary>
+    public long TwoStepLastStep { get; set; }
     public StudentProfile? Student { get; set; }
 }
 

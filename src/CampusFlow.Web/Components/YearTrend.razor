@@ -1,0 +1,56 @@
+@inherits PageBase
+@* Compares graduation years: placement rate and average package, with figures typed in for years before this site. *@
+<section class="card">
+    <div class="section-head"><div><h2>Year by year</h2><p class="muted">@(Trend.Count < 2 ? "There is only one class so far. Add figures for earlier years to compare them." : "Placement rate and average package for each class.")</p></div>
+        @if (CanAdd) { <button type="button" class="btn btn-sm no-print" @onclick="Open"><Icon Name="plus" />Add an earlier year</button> }</div>
+    @if (Trend.Count > 1)
+    {
+        <div class="grid-2">
+            <div><h3>Students placed</h3><Bars Caption="Placement rate by class" Max="100" Items="@Trend.Select(t => new Bars.Item(Label(t), t.Rate, $"{Fmt.Num(t.Rate)}%"))" /></div>
+            <div><h3>Average package</h3><Bars Caption="Average package by class" Items="@Trend.Select(t => new Bars.Item(Label(t), t.Average ?? 0, Lpa(t.Average)))" /></div>
+        </div>
+        <div class="table-wrap"><table class="table num-table">
+            <thead><tr><th>Class of</th><th>Students</th><th>Placed</th><th>Placed %</th><th>Change in points</th><th>Average LPA</th><th>Highest LPA</th></tr></thead>
+            <tbody>
+                @for (var i = 0; i < Trend.Count; i++)
+                {
+                    var (t, before) = (Trend[i], i == 0 ? null : Trend[i - 1]);
+                    <tr><th scope="row">@Label(t) @if (t.ByHand && CanAdd) { <button type="button" class="icon-btn no-print" aria-label="Remove @t.Year" disabled="@Busy" @onclick="() => _remove = t.Year"><Icon Name="trash" Size="16" /></button> }</th><td>@t.Students</td><td>@t.Placed</td><td>@Fmt.Num(t.Rate)</td><td>@(before == null ? "–" : Change(t.Rate - before.Rate))</td><td>@(t.Average == null ? "–" : Fmt.Num(t.Average.Value))</td><td>@(t.Highest == null ? "–" : Fmt.Num(t.Highest.Value))</td></tr>
+                }
+            </tbody>
+        </table></div>
+        @if (Trend.Any(t => t.ByHand)) { <p class="muted">* Typed in by the placement office, from before this site was used.</p> }
+    }
+</section>
+@if (_open)
+{
+    <Modal Title="Add an earlier year" OnClose="() => _open = false">
+        <EditForm Model="_f" OnValidSubmit="Save" class="form-grid">
+            <DataAnnotationsValidator />
+            <p class="span muted">For a class that is not on this site. Adding the same year again replaces it.</p>
+            <div class="field span"><label for="y-y">Graduation year</label><InputNumber id="y-y" @bind-Value="_f.Year" /><ValidationMessage For="() => _f.Year" /></div>
+            <div class="field"><label for="y-s">Students</label><InputNumber id="y-s" @bind-Value="_f.Students" /><ValidationMessage For="() => _f.Students" /></div>
+            <div class="field"><label for="y-p">Students placed</label><InputNumber id="y-p" @bind-Value="_f.Placed" /><ValidationMessage For="() => _f.Placed" /></div>
+            <div class="field"><label for="y-a">Average LPA (optional)</label><InputNumber id="y-a" step="any" @bind-Value="_f.AveragePackage" /><ValidationMessage For="() => _f.AveragePackage" /></div>
+            <div class="field"><label for="y-h">Highest LPA (optional)</label><InputNumber id="y-h" step="any" @bind-Value="_f.HighestPackage" /><ValidationMessage For="() => _f.HighestPackage" /></div>
+            <div class="actions end span"><button class="btn btn-primary" disabled="@Busy">Save</button></div>
+        </EditForm>
+    </Modal>
+}
+@if (_remove is { } year) { <Confirm Title="@($"Remove the class of {year}?")" Message="The figures typed in for this year are deleted." Action="Remove" Danger Busy="Busy" OnConfirm="Remove" OnCancel="() => _remove = null" /> }
+@code {
+    [Parameter, EditorRequired] public List<YearFigureDto> Trend { get; set; } = [];
+    /// <summary>Off while one department is chosen, because typed-in figures cover the whole college.</summary>
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private PastYearForm _f = new();
+    private bool _open;
+    private int? _remove;
+
+    private static string Label(YearFigureDto t) => t.Year + (t.ByHand ? "*" : "");
+    private static string Lpa(double? v) => v == null ? "–" : $"₹{Fmt.Num(v.Value)} LPA";
+    private static string Change(double v) => Math.Round(v, 1) switch { > 0 and var up => "+" + Fmt.Num(up), < 0 and var down => "−" + Fmt.Num(-down), _ => "0" };
+    private void Open() => (_f, _open) = (new() { Year = (Trend.Count == 0 ? DateTime.Now.Year : Trend[0].Year) - 1 }, true);
+    private Task Save() => Run(async () => { await Api.Post("admin/reports/past-years", _f); _open = false; await OnChanged.InvokeAsync(); }, "Year saved.");
+    private Task Remove() => Run(async () => { await Api.Delete($"admin/reports/past-years/{_remove}"); _remove = null; await OnChanged.InvokeAsync(); }, "Year removed.");
+}

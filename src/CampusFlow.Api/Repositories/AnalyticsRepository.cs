@@ -27,6 +27,8 @@ public class AnalyticsRepository(AppDbContext db)
     public Task<int> ActivatedAsync(int? year) =>
         db.Students.CountAsync(s => s.User.IsActive && s.User.ActivatedAt != null && (year == null || s.GraduationYear == year));
 
+    public Task<int> MarksWaitingAsync() => db.MarksRequests.CountAsync(m => m.Status == MarksStatus.Pending && m.Student.User.IsActive);
+
     public Task<List<OfferRow>> OffersAsync(int? year) =>
         db.Registrations.Where(DriveRegistration.HoldsOffer).Where(r => r.Student.User.IsActive && (year == null || r.Student.GraduationYear == year))
             .Select(r => new OfferRow(r.StudentId, r.Offer != null ? r.Offer.PackageLpa : r.Drive.PackageLpa, r.Offer != null && r.Offer.Status == OfferStatus.Accepted)).ToListAsync();

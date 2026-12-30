@@ -72,7 +72,7 @@ public class ReportTests(TestApp app) : IClassFixture<TestApp>
         var res = await staff.GetAsync($"{Url}/export?year=2042&department={Uri.EscapeDataString("AI & DS")}");
         Assert.Equal("placement-report-2042-AI---DS.xlsx", res.Content.Headers.ContentDisposition!.FileName);
         using var book = new XLWorkbook(await res.Content.ReadAsStreamAsync());
-        Assert.Equal(["Summary", "Departments", "Years", "Companies", "Students", "Offers"], book.Worksheets.Select(w => w.Name));
+        Assert.Equal(["Summary", "Departments", "Years", "Year by year", "Companies", "Students", "Offers"], book.Worksheets.Select(w => w.Name));
         var students = book.Worksheet("Students").RowsUsed().Skip(1).Select(x => (x.Cell(8).GetString(), x.Cell(9).GetDouble(), x.Cell(11).GetString())).ToList();
         // The accepted 7.5 stands for the student, not the higher open offer.
         Assert.Equal([("Yes", 2d, "7.5"), ("No", 0d, "")], students);

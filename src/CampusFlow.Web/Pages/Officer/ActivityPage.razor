@@ -1,0 +1,30 @@
+@page "/manage/activity"
+@attribute [Authorize(Roles = "Admin")]
+@inherits PageBase
+<PageTitle>Activity log · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Activity log</h1><p>Who changed marks, results, offers, drives and accounts, and when. Nobody can edit or delete these lines here.</p></div></div>
+<form class="filters" @onsubmit="() => Go(1)">
+    <label class="search"><Icon Name="search" /><span class="sr-only">Search the log</span><input type="search" placeholder="Student, officer or company" @bind="_search" /></label>
+    <label class="select-inline">Show <select value="@_area" @onchange="@(e => { _area = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">Everything</option>@foreach (var a in Enum.GetNames<ActivityArea>()) { <option value="@a">@a</option> }</select></label>
+    <button class="btn">Search</button>
+</form>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_p!.Items.Count == 0) { <Empty Icon="clock" Title="Nothing here" Text="@(_search + _area == "" ? "Changes made from now on are listed here." : "No activity matches this search.")" /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table log">
+            <thead><tr><th>When</th><th>Who</th><th>About</th><th>What changed</th></tr></thead>
+            <tbody>@foreach (var a in _p.Items) { <tr @key="a.Id"><td class="nowrap">@Fmt.When(a.At)</td><td>@a.Actor<br /><small class="muted">@a.ActorRole</small></td><td>@a.Subject<br /><small class="muted">@a.Area</small></td><td>@a.Detail</td></tr> }</tbody>
+        </table></div>
+        <div class="pager"><span>@Fmt.Plural(_p.Total, "change")</span><button type="button" class="btn btn-sm" disabled="@(_p.Page <= 1)" @onclick="() => Go(_p.Page - 1)">Previous</button><span>Page @_p.Page of @Pages</span><button type="button" class="btn btn-sm" disabled="@(_p.Page >= Pages)" @onclick="() => Go(_p.Page + 1)">Next</button></div>
+    }
+</AsyncView>
+@code {
+    private PagedResult<ActivityDto>? _p;
+    private string _search = "", _area = "";
+    private int _page = 1;
+    private int Pages => Math.Max(1, (int)Math.Ceiling(_p!.Total / (double)_p.PageSize));
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Go(int page) { _page = page; return Fetch(); }
+    private Task Fetch() => Load(async () => _p = await Api.Get<PagedResult<ActivityDto>>($"admin/activity?page={_page}&search={Uri.EscapeDataString(_search)}&area={_area}"));
+}

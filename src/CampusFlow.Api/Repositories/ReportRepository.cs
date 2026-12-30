@@ -32,6 +32,8 @@ public class ReportRepository(AppDbContext db)
                 r.Offer != null ? r.Offer.StipendMonthly : r.Drive.StipendMonthly, r.Offer != null ? r.Offer.JoiningDate : null)).ToListAsync();
     }
 
+    public Task<List<PastYear>> PastYearsAsync() => db.PastYears.AsNoTracking().ToListAsync();
+
     public Task<List<string>> DepartmentsAsync() =>
         db.Students.Where(s => s.User.IsActive).Select(s => s.Department).Distinct().OrderBy(d => d).ToListAsync();
 

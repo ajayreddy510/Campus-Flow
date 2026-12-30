@@ -5,7 +5,7 @@ using CampusFlow.Shared;
 
 namespace CampusFlow.Api.Services;
 
-public class DashboardService(UserRepository users, DriveRepository driveRepo, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling, OfferService offerService)
+public class DashboardService(UserRepository users, DriveRepository driveRepo, AnalyticsRepository analytics, PlacementDriveService drives, AssessmentService assessments, SchedulingService scheduling, OfferService offerService, MarksService marks)
 {
     public async Task<StudentDashboardDto> StudentAsync(int studentId)
     {
@@ -31,7 +31,8 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, A
         return new(s.User.FullName, s.Department, s.Cgpa, applications.Any(a => a.Registration.HoldsOffer),
             open.Count, waiting.Count, active.Count, applications.Count(a => a.Registration.HoldsOffer),
             waiting.Take(4).ToList(), applications.Where(a => a.Registration.Status != RegistrationStatus.Withdrawn).Take(4).ToList(), tests.Where(t => t.CanStart).Take(4).ToList(), upcoming, toBook,
-            toAnswer.Select(o => new OfferToAnswerDto(o.DriveId, o.CompanyName, o.Offer.Terms.RespondBy!.Value)).ToList());
+            toAnswer.Select(o => new OfferToAnswerDto(o.DriveId, o.CompanyName, o.Offer.Terms.RespondBy!.Value)).ToList(),
+            s.Cgpa == 0 || s.TenthPercent == 0 || s.TwelfthPercent == 0, (await marks.MineAsync(studentId))?.Status);
     }
 
     public async Task<AnalyticsDto> AnalyticsAsync(int? year)
@@ -50,6 +51,6 @@ public class DashboardService(UserRepository users, DriveRepository driveRepo, A
             packages.Count == 0 ? null : Math.Round(packages.Average(), 1), packages.Count == 0 ? null : packages.Max(),
             totals.OrderBy(t => t.Key).Select(t => new DepartmentPlacementDto(t.Key, t.Value, placed.GetValueOrDefault(t.Key))).ToList(),
             order.Select(o => new LabelValue(o.ToString(), status.GetValueOrDefault(o))).ToList(),
-            progress, await analytics.AssessmentParticipationAsync(year), await analytics.GraduationYearsAsync());
+            progress, await analytics.AssessmentParticipationAsync(year), await analytics.GraduationYearsAsync(), await analytics.MarksWaitingAsync());
     }
 }

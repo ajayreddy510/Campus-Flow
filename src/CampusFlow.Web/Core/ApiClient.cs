@@ -37,6 +37,27 @@ public class ApiClient(HttpClient http, Session session, IJSRuntime js)
         return (await res.Content.ReadFromJsonAsync<T>(Json))!;
     }
 
+    /// <summary>Form fields with an optional file.</summary>
+    public async Task<T> UploadForm<T>(string path, Dictionary<string, string> fields, string? fileName, byte[]? content)
+    {
+        using var res = await Send(HttpMethod.Post, path, () =>
+        {
+            var form = new MultipartFormDataContent();
+            foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
+            if (content != null) form.Add(new ByteArrayContent(content), "file", fileName ?? "file");
+            return form;
+        });
+        return (await res.Content.ReadFromJsonAsync<T>(Json))!;
+    }
+
+    /// <summary>Fetches a private file and returns an address this page can show. Release it with campusflow.dropUrl.</summary>
+    public async Task<string> OpenFile(string path, string type)
+    {
+        using var res = await Send(HttpMethod.Get, path, () => null);
+        using var stream = new DotNetStreamReference(new MemoryStream(await res.Content.ReadAsByteArrayAsync()));
+        return await js.InvokeAsync<string>("campusflow.openUrl", stream, type);
+    }
+
     public async Task Upload(string path, string fileName, byte[] content) =>
         (await Send(HttpMethod.Post, path, () => new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } })).Dispose();
 

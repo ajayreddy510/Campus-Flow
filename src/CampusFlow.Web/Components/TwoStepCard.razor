@@ -1,0 +1,62 @@
+@inherits PageBase
+@inject Session Session
+@inject IJSRuntime Js
+<section class="card">
+    <div class="section-head"><div><h2>Two-step sign-in</h2><p class="muted">After your password, sign in with a code from an authenticator app on your phone. A stolen password alone is then not enough.</p></div>@if (_s != null) { <Pill Tone="@(_s.On ? "good" : "warn")">@(_s.On ? "On" : "Off")</Pill> }</div>
+    @if (_codes != null)
+    {
+        <div class="note call"><Icon Name="alert" /><span class="grow"><strong>Save these recovery codes now.</strong> They are shown only once. Each one signs you in once if you lose your phone.</span></div>
+        <ul class="codes" aria-label="Recovery codes">@foreach (var c in _codes) { <li>@c</li> }</ul>
+        <div class="actions"><button type="button" class="btn" @onclick="Copy"><Icon Name="link" />Copy codes</button><button type="button" class="btn" @onclick="@(() => Js.InvokeVoidAsync("campusflow.saveText", "campusflow-recovery-codes.txt", string.Join("\n", _codes!)).AsTask())"><Icon Name="download" />Download</button><button type="button" class="btn btn-primary" @onclick="() => _codes = null">I have saved them</button></div>
+    }
+    else if (_setup != null)
+    {
+        <ol class="steps">
+            <li><strong>Scan this with an authenticator app</strong>, such as Google Authenticator or Microsoft Authenticator.
+                <img class="qr" src="@_setup.QrImage" alt="QR code for your authenticator app" />
+                <span class="muted">Cannot scan it? Type this key into the app instead:</span> <code class="secret">@string.Join(' ', _setup.Secret.Chunk(4).Select(c => new string(c)))</code></li>
+            <li><strong>Enter the 6-digit code it shows.</strong>
+                <form class="inline-form" @onsubmit="Confirm"><label class="sr-only" for="ts-code">6-digit code</label><input id="ts-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" @bind="_code" /><button class="btn btn-primary" disabled="@Busy">Turn on</button><button type="button" class="btn" @onclick="Reset">Cancel</button></form></li>
+        </ol>
+    }
+    else if (_s != null)
+    {
+        @if (_s.On) { <p>@Fmt.Plural(_s.RecoveryCodesLeft, "recovery code") left.@(_s.RecoveryCodesLeft < 4 ? " For a new set, turn this off and on again." : "")</p> }
+        <form class="inline-form" @onsubmit="@(_s.On ? Off : Start)">
+            <div class="field"><label for="ts-p">Your password</label><input id="ts-p" type="password" autocomplete="current-password" @bind="_password" /></div>
+            @if (_s.On) { <div class="field"><label for="ts-off">Code or recovery code</label><input id="ts-off" autocomplete="one-time-code" maxlength="20" @bind="_code" /></div> }
+            <button class="btn @(_s.On ? "" : "btn-primary")" disabled="@Busy">@(_s.On ? "Turn off" : "Set up")</button>
+        </form>
+    }
+    else if (LoadError != null) { <p class="note bad">@LoadError</p> }
+</section>
+@code {
+    private TwoStepStatusDto? _s;
+    private TwoStepSetupDto? _setup;
+    private List<string>? _codes;
+    private string _password = "", _code = "";
+
+    protected override Task OnInitializedAsync() => Load(Refresh);
+    private async Task Refresh() => _s = await Api.Get<TwoStepStatusDto>("me/two-step");
+    private void Reset() => (_setup, _password, _code) = (null, "", "");
+    private Task Start() => Run(async () => _setup = await Api.Post<TwoStepSetupDto>("me/two-step/start", new PasswordRequest { Password = _password }));
+    private Task Confirm() => Run(async () =>
+    {
+        var on = await Api.Post<TwoStepOnDto>("me/two-step/confirm", new TwoStepCodeRequest { Password = _password, Code = _code });
+        Session.Store(on.Auth);
+        _codes = on.RecoveryCodes;
+        Reset();
+        await Refresh();
+    }, "Two-step sign-in is on.");
+    private Task Off() => Run(async () =>
+    {
+        await Api.Post("me/two-step/off", new TwoStepCodeRequest { Password = _password, Code = _code });
+        Reset();
+        await Refresh();
+    }, "Two-step sign-in is off.");
+    private async Task Copy()
+    {
+        if (await Js.InvokeAsync<bool>("campusflow.copy", string.Join("\n", _codes!))) Toasts.Success("Codes copied.");
+        else Toasts.Error("Your browser blocked copying. Use Download instead.");
+    }
+}

@@ -1,0 +1,22 @@
+@inherits PageBase
+@* A guide only, so it stays hidden when it cannot load or the description names no skills. *@
+@if (_m is { } m && m.Have.Count + m.Missing.Count > 0)
+{
+    <section class="card">
+        <h2>Skills in this job description</h2>
+        <p class="muted">You show @m.Have.Count of @(m.Have.Count + m.Missing.Count). This is a guide and does not affect eligibility.</p>
+        @if (m.Have.Count > 0) { <h3 class="mt-s">On your profile or resume</h3><ul class="skills">@foreach (var s in m.Have) { <li class="has"><Icon Name="check" Size="16" />@s</li> }</ul> }
+        @if (m.Missing.Count > 0) { <h3 class="mt-s">Not mentioned yet</h3><ul class="skills">@foreach (var s in m.Missing) { <li>@s</li> }</ul> }
+        <p class="muted mt-s">
+            @if (!m.HasResume) { <text>Upload your resume so it is compared too. </text> }
+            else if (!m.ResumeReadable) { <text>No text could be read from your resume. If it is a scan, upload one saved as a PDF from a document. </text> }
+            @if (m.Missing.Count > 0) { <text>If you know one of these, add it. </text> }
+            <a href="/profile">Edit your profile</a>
+        </p>
+    </section>
+}
+@code {
+    [Parameter, EditorRequired] public int DriveId { get; set; }
+    private SkillMatchDto? _m;
+    protected override async Task OnInitializedAsync() { try { _m = await Api.Get<SkillMatchDto>($"drives/{DriveId}/skills"); } catch (ApiError) { } }
+}

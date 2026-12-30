@@ -9,6 +9,9 @@ public class LoginRequest
 
     [Required(ErrorMessage = "Enter your password")]
     public string Password { get; set; } = "";
+
+    /// <summary>From an authenticator app, or a recovery code. Only for accounts with two-step sign-in.</summary>
+    [StringLength(20)] public string? Code { get; set; }
 }
 
 public class RefreshRequest
@@ -47,8 +50,8 @@ public class ChangePasswordRequest
 
 public record UserDto(int Id, string Email, string FullName, UserRole Role);
 
-/// <summary>A session. After a student's first password there is no session yet: the tokens are empty and ChoosePasswordToken opens the page to choose their own.</summary>
-public record AuthResponse(string AccessToken, DateTime ExpiresAt, string RefreshToken, UserDto User, string? ChoosePasswordToken = null);
+/// <summary>A session. After a student's first password there is no session yet: the tokens are empty and ChoosePasswordToken opens the page to choose their own. NeedsCode means the password was right and a two-step code is still needed.</summary>
+public record AuthResponse(string AccessToken, DateTime ExpiresAt, string RefreshToken, UserDto User, string? ChoosePasswordToken = null, bool NeedsCode = false);
 
 public record TokenInfoDto(string FullName, string Email, bool IsActivation);
 

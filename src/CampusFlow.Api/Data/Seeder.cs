@@ -26,10 +26,25 @@ public static class Seeder
             }
         }
 
+        // The way back in when the only admin has lost both their phone and their recovery codes. The password is still needed.
+        if (config.GetValue<bool>("RESET_ADMIN_TWO_STEP"))
+        {
+            foreach (var admin in await db.Users.Where(u => u.Role == UserRole.Admin && u.TwoStepOn).ToListAsync())
+            {
+                (admin.TwoStepOn, admin.TwoStepSecret) = (false, null);
+                db.RecoveryCodes.RemoveRange(await db.RecoveryCodes.Where(c => c.UserId == admin.Id).ToListAsync());
+                db.Log(ActivityArea.Accounts, ActivityTrail.Name(admin), "Two-step sign-in turned off by the RESET_ADMIN_TWO_STEP setting");
+            }
+            await db.SaveChangesAsync();
+            log.LogWarning("RESET_ADMIN_TWO_STEP is on, so the admin's two-step sign-in is turned off at every start. Remove it now.");
+        }
+
         if (!(config.GetValue<bool?>("SEED_DEMO_DATA") ?? development) || await db.Drives.AnyAsync() || await db.Students.AnyAsync() || await db.Secrets.AnyAsync(s => s.Name == RemovedMark)) return;
         var demoPassword = config["DEMO_PASSWORD"] is { Length: > 0 } d ? d : development ? "Campus@123" : null;
         if (demoPassword == null) { log.LogWarning("SEED_DEMO_DATA is on but DEMO_PASSWORD is empty, so no sample data was added."); return; }
+        db.KeepActivity = false;
         await SeedDemoAsync(db, AuthService.HashPassword(demoPassword));
+        db.KeepActivity = true;
     }
 
     private static User Account(string name, string email, UserRole role, string? hash) => new()

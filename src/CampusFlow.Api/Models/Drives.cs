@@ -90,3 +90,6 @@ public class DriveResponse
     public DateTime? DeclinedAt { get; set; }
     public string? DeclineReason { get; set; }
 }
+
+/// <summary>An offer a student holds, with its yearly package when there is one.</summary>
+public readonly record struct HeldOffer(int DriveId, double? Lpa);

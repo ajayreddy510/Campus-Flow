@@ -28,7 +28,7 @@ public class OfficerForm
 /// <summary>What is left of the sample data. Drives are those the sample officer created.</summary>
 public record SampleDataDto(int Students, bool Officer, List<string> Drives);
 
-public record AccountDto(int Id, string FullName, string Email, UserRole Role, bool IsActive, bool IsActivated, DateTime CreatedAt, DateTime? LastLoginAt);
+public record AccountDto(int Id, string FullName, string Email, UserRole Role, bool IsActive, bool IsActivated, DateTime CreatedAt, DateTime? LastLoginAt, bool TwoStepOn);
 
 public record StudentAccountDto(AccountDto Account, StudentForm Academic, bool Placed);
 
@@ -46,7 +46,7 @@ public class ProfileForm
     [StringLength(300), Url(ErrorMessage = "Enter a full URL, starting with https://")] public string? GitHubUrl { get; set; }
 }
 
-public record StudentProfileDto(StudentForm Academic, ProfileForm Profile, bool Placed, ResumeFileDto? Resume);
+public record StudentProfileDto(StudentForm Academic, ProfileForm Profile, bool Placed, ResumeFileDto? Resume, MarksRequestDto? Marks);
 
 public record ResumeFileDto(string FileName, int Size, DateTime UploadedAt)
 {

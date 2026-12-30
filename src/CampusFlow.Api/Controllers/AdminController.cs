@@ -20,8 +20,8 @@ public class AdminController(AdminService admin, DashboardService dashboards, Br
     }
 
     [HttpGet("students")]
-    public Task<PagedResult<StudentAccountDto>> Students([FromQuery] string? search, [FromQuery] string? department, [FromQuery] int? year, [FromQuery] int page = 1) =>
-        admin.StudentsAsync(search, department, year, page);
+    public Task<PagedResult<StudentAccountDto>> Students([FromQuery] string? search, [FromQuery] string? department, [FromQuery] int? year, [FromQuery] string? status, [FromQuery] int page = 1) =>
+        admin.StudentsAsync(search, department, year, status, page);
     [HttpPost("students")] public Task<AccountLinkDto> CreateStudent(StudentForm form) => admin.CreateStudentAsync(form);
     [HttpPut("students/{id:int}")] public Task UpdateStudent(int id, StudentForm form) => admin.UpdateStudentAsync(id, form);
     [HttpGet("students/{id:int}/resume")]

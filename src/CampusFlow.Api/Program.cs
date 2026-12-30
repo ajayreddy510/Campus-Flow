@@ -33,7 +33,11 @@ services.AddScoped<OfferRepository>();
 services.AddScoped<ReportRepository>();
 
 services.AddScoped<NotificationService>();
+services.AddScoped<TwoStepService>();
 services.AddScoped<AuthService>();
+services.AddScoped<MarksService>();
+services.AddScoped<SkillService>();
+services.AddScoped<SetupService>();
 services.AddScoped<PlacementDriveService>();
 services.AddScoped<StageImportService>();
 services.AddScoped<SchedulingService>();

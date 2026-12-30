@@ -19,6 +19,13 @@ window.campusflow = {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+    async openUrl(stream, type) { return URL.createObjectURL(new Blob([await stream.arrayBuffer()], { type })); },
+    dropUrl(url) { URL.revokeObjectURL(url); },
+    saveText(name, text) {
+        const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        Object.assign(document.createElement('a'), { href: url, download: name }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
     // The report has its own print layout; browsers offer "Save as PDF" in the same dialog.
     print() { window.print(); },
     async copy(text) {

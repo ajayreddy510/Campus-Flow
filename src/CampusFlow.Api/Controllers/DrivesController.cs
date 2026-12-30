@@ -16,6 +16,7 @@ public class DrivesController(PlacementDriveService drives, StageImportService i
     [HttpGet("{id:int}")] public Task<DriveDetailDto> Get(int id) => IsStudent ? drives.GetForStudentAsync(id, User.Id()) : drives.GetForStaffAsync(id);
 
     [HttpGet("applications"), Authorize(Policies.Student)] public Task<List<MyApplicationDto>> Applications() => drives.ApplicationsAsync(User.Id());
+    [HttpGet("{id:int}/skills"), Authorize(Policies.Student)] public Task<SkillMatchDto> Skills(int id, [FromServices] SkillService skills) => skills.MatchAsync(id, User.Id());
     [HttpPost("{id:int}/register"), Authorize(Policies.Student)] public Task Register(int id) => drives.RegisterAsync(id, User.Id());
     [HttpPost("{id:int}/withdraw"), Authorize(Policies.Student)] public Task Withdraw(int id) => drives.WithdrawAsync(id, User.Id());
     [HttpPost("{id:int}/decline"), Authorize(Policies.Student)] public Task Decline(int id, DeclineRequest req) => drives.DeclineAsync(id, User.Id(), req.Reason);

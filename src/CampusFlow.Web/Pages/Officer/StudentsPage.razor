@@ -3,19 +3,20 @@
 @inherits PageBase
 @inject Session Session
 <PageTitle>Students · CampusFlow</PageTitle>
-<div class="page-head"><div class="grow"><h1 tabindex="-1">Students</h1><p>To sign in the first time, students use the part of their email before the &#64; as the password. They then choose their own.</p></div><button type="button" class="btn" @onclick="@(() => _dialog = "import")"><Icon Name="upload" />Import</button><button type="button" class="btn btn-primary" @onclick="() => Edit(null)"><Icon Name="plus" />Add student</button></div>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Students</h1><p>To sign in the first time, students use the part of their email before the &#64; as the password. They then choose their own.</p></div><a class="btn" href="/manage/sign-ins"><Icon Name="chart" />Who has signed in</a><button type="button" class="btn" @onclick="@(() => _dialog = "import")"><Icon Name="upload" />Import</button><button type="button" class="btn btn-primary" @onclick="() => Edit(null)"><Icon Name="plus" />Add student</button></div>
 @if (_sample is { } left && (left.Students > 0 || left.Officer || left.Drives.Count > 0))
 {
     <div class="note sample-note"><span class="grow">@(left.Students > 0 ? $"{Fmt.Plural(left.Students, "sample student")} came with the site." : "The sample officer and drives are still here.") Remove the samples before real students join.</span><button type="button" class="btn btn-sm" @onclick="@(() => _dialog = "sample")">Remove sample data</button></div>
 }
 <form class="filters" @onsubmit="() => Go(1)">
     <label class="search"><Icon Name="search" /><span class="sr-only">Search students</span><input type="search" placeholder="Name, email or roll number" @bind="_search" /></label>
-    <label class="select-inline">Department <select value="@_dept" @onchange="@(e => { _dept = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">All</option>@foreach (var d in Catalog.Departments) { <option value="@d">@d</option> }</select></label>
+    <label class="select-inline">Department <select value="@_dept" @onchange="@(e => { _dept = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">All</option>@foreach (var d in Catalog.Departments.Union(_dept == "" ? [] : [_dept])) { <option value="@d">@d</option> }</select></label>
     <label class="select-inline">Class of <select value="@_year" @onchange="@(e => { _year = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">All</option>@foreach (var y in Enumerable.Range(DateTime.Now.Year - 1, 6)) { <option value="@y">@y</option> }</select></label>
+    <label class="select-inline">Show <select value="@_status" @onchange="@(e => { _status = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">Everyone</option><option value="active">Signed in</option><option value="waiting">Not signed in yet</option><option value="no-marks">Marks missing</option><option value="deactivated">Deactivated</option></select></label>
     <button class="btn">Search</button>
 </form>
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
-    @if (_p!.Items.Count == 0) { <Empty Icon="users" Title="No students found" Text="Add one, or import your class list from Excel or CSV." /> }
+    @if (_p!.Items.Count == 0) { <Empty Icon="users" Title="No students found" Text="@(_search + _dept + _year + _status == "" ? "Add one, or import your class list from Excel or CSV." : "Nobody matches these filters.")" /> }
     else
     {
         <div class="table-wrap card flush"><table class="table">
@@ -73,7 +74,10 @@
 @if (_link != null) { <LinkModal Link="_link" OnClose="() => _link = null" /> }
 @code {
     private PagedResult<StudentAccountDto>? _p;
-    private string _search = "", _dept = "", _year = "";
+    private string _search = "", _dept = "", _year = "", _status = "";
+    [SupplyParameterFromQuery] public string? Status { get; set; }
+    [SupplyParameterFromQuery] public string? Department { get; set; }
+    [SupplyParameterFromQuery] public string? Year { get; set; }
     private int _page = 1;
     private string? _dialog;
     private int? _editId;
@@ -83,10 +87,10 @@
     private bool _withOfficer = true;
     private int Pages => Math.Max(1, (int)Math.Ceiling(_p!.Total / (double)_p.PageSize));
 
-    protected override Task OnInitializedAsync() => Fetch();
+    protected override Task OnInitializedAsync() { (_status, _dept, _year) = (Status ?? "", Department ?? "", Year ?? ""); return Fetch(); }
     private Task Go(int page) { _page = page; return Fetch(); }
     private Task Fetch() => Load(Refresh);
-    private async Task Refresh() => _p = await Api.Get<PagedResult<StudentAccountDto>>($"admin/students?page={_page}&search={Uri.EscapeDataString(_search)}&department={Uri.EscapeDataString(_dept)}&year={_year}");
+    private async Task Refresh() => _p = await Api.Get<PagedResult<StudentAccountDto>>($"admin/students?page={_page}&search={Uri.EscapeDataString(_search)}&department={Uri.EscapeDataString(_dept)}&year={_year}&status={_status}");
     protected override async Task OnParametersSetAsync()
     {
         if (_sample != null || Session.User?.Role != UserRole.Admin) return;

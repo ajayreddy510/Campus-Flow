@@ -29,7 +29,8 @@
             <div class="field"><label for="t12">Minimum 12th / diploma %</label><InputNumber id="t12" step="any" @bind-Value="_f.MinTwelfthPercent" /></div>
             <div class="field span"><span class="label">Departments <small class="muted">none selected means all</small></span><Chips T="string" Label="Departments" Options="Catalog.Departments" Selected="_f.Departments" /></div>
             <div class="field span"><span class="label">Graduation years <small class="muted">none selected means all</small></span><Chips T="int" Label="Graduation years" Options="Years" Selected="_f.GraduationYears" /></div>
-            <label class="check span"><InputCheckbox @bind-Value="_f.AllowPlacedStudents" />Allow students who already hold an offer</label>
+            <label class="check span"><InputCheckbox @bind-Value="_f.AllowPlacedStudents" />Allow every student who already holds an offer</label>
+            <small class="muted span">Leave this off to use the college's placement rules.</small>
         </section>
         <section class="card form-grid">
             <h2 class="span">Dates</h2>

@@ -6,7 +6,7 @@
 <div class="page-head"><div class="grow"><h1 tabindex="-1">Staff accounts</h1><p>Officers run drives, tests and student accounts. There is one admin, who also manages officers.</p></div><button type="button" class="btn btn-primary" @onclick="() => _add = true"><Icon Name="plus" />Add officer</button></div>
 <AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
     <div class="table-wrap card flush"><table class="table"><thead><tr><th>Name</th><th>Role</th><th>Account</th><th>Last sign-in</th><th>Actions</th></tr></thead>
-        <tbody>@foreach (var a in _items) { <tr @key="a.Id"><td><strong>@a.FullName</strong><br /><span class="muted">@a.Email</span></td><td>@(a.Role == UserRole.Officer ? "Placement officer" : "Admin")</td><td><Pill Tone="@(!a.IsActive ? "bad" : a.IsActivated ? "good" : "warn")">@(!a.IsActive ? "Deactivated" : a.IsActivated ? "Active" : "Not activated")</Pill></td><td>@(a.LastLoginAt == null ? "Never" : Fmt.Ago(a.LastLoginAt.Value))</td><td>@if (a.Id == Session.User?.Id) { <span class="muted">You</span> } else { <AccountActions Account="a" OnLink="@((AccountLinkDto l) => _link = l)" OnChanged="Refresh" /> }</td></tr> }</tbody></table></div>
+        <tbody>@foreach (var a in _items) { <tr @key="a.Id"><td><strong>@a.FullName</strong><br /><span class="muted">@a.Email</span></td><td>@(a.Role == UserRole.Officer ? "Placement officer" : "Admin")</td><td><Pill Tone="@(!a.IsActive ? "bad" : a.IsActivated ? "good" : "warn")">@(!a.IsActive ? "Deactivated" : a.IsActivated ? "Active" : "Not activated")</Pill>@if (a.TwoStepOn) { <br /><small class="muted">Two-step on</small> }</td><td>@(a.LastLoginAt == null ? "Never" : Fmt.Ago(a.LastLoginAt.Value))</td><td>@if (a.Id == Session.User?.Id) { <span class="muted">You</span> } else { <AccountActions Account="a" OnLink="@((AccountLinkDto l) => _link = l)" OnChanged="Refresh" /> @if (a.TwoStepOn) { <button type="button" class="btn btn-sm mt-s" @onclick="() => _off = a">Turn off two-step</button> } }</td></tr> }</tbody></table></div>
 </AsyncView>
 @if (_add)
 {
@@ -18,12 +18,14 @@
         </EditForm>
     </Modal>
 }
+@if (_off is { } off) { <Confirm Title="@($"Turn off two-step sign-in for {off.FullName}?")" Message="Do this only if they lost their phone and recovery codes. Check that the request really comes from them. They can set it up again after signing in." Action="Turn off" Danger Busy="Busy" OnConfirm="@(() => Run(async () => { await Api.Post($"admin/accounts/{off.Id}/two-step-off"); _off = null; await Refresh(); }, "Two-step sign-in turned off."))" OnCancel="() => _off = null" /> }
 @if (_link != null) { <LinkModal Link="_link" OnClose="() => _link = null" /> }
 @code {
     private List<AccountDto> _items = [];
     private OfficerForm _f = new();
     private AccountLinkDto? _link;
     private bool _add;
+    private AccountDto? _off;
     protected override Task OnInitializedAsync() => Fetch();
     private Task Fetch() => Load(Refresh);
     private async Task Refresh() => _items = await Api.Get<List<AccountDto>>("admin/staff");

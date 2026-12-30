@@ -1,0 +1,104 @@
+@page "/manage/marks"
+@attribute [Authorize(Roles = "Officer,Admin")]
+@inherits PageBase
+@implements IDisposable
+@inject IJSRuntime Js
+<PageTitle>Marks to check · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Marks to check</h1><p>Compare what each student sent with their marksheet. Marks count for drives only after you approve them.</p></div></div>
+<form class="filters" @onsubmit="() => Go(1)">
+    <label class="search"><Icon Name="search" /><span class="sr-only">Search students</span><input type="search" placeholder="Name or roll number" @bind="_search" /></label>
+    <label class="select-inline">Department <select value="@_dept" @onchange="@(e => { _dept = e.Value?.ToString() ?? ""; return Go(1); })"><option value="">All</option>@foreach (var d in Catalog.Departments) { <option value="@d">@d</option> }</select></label>
+    <button class="btn">Search</button>
+</form>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    @if (_p!.Items.Count == 0) { <Empty Icon="check" Title="Nothing to check" Text="@(_search + _dept == "" ? "Marks that students send will wait here." : "No student matches this search.")" /> }
+    else
+    {
+        <div class="table-wrap card flush"><table class="table">
+            <thead><tr><th>Student</th><th>Department</th><th>CGPA</th><th>10th %</th><th>12th %</th><th>Backlogs</th><th>Sent</th><th><span class="sr-only">Check</span></th></tr></thead>
+            <tbody>@foreach (var m in _p.Items) { <tr @key="m.StudentId"><td><strong>@m.FullName</strong><br /><span class="muted">@m.RollNumber</span></td><td>@m.Department</td><td>@Fmt.Num(m.Sent.Cgpa)</td><td>@Fmt.Num(m.Sent.TenthPercent)</td><td>@Fmt.Num(m.Sent.TwelfthPercent)</td><td>@m.Sent.ActiveBacklogs</td><td class="nowrap">@Fmt.Ago(m.SubmittedAt)</td><td><button type="button" class="btn btn-sm btn-primary" disabled="@Busy" @onclick="() => Open(m)">Check</button></td></tr> }</tbody>
+        </table></div>
+        <div class="pager"><span>@Fmt.Plural(_p.Total, "student") waiting, oldest first</span><button type="button" class="btn btn-sm" disabled="@(_p.Page <= 1)" @onclick="() => Go(_p.Page - 1)">Previous</button><span>Page @_p.Page of @Pages</span><button type="button" class="btn btn-sm" disabled="@(_p.Page >= Pages)" @onclick="() => Go(_p.Page + 1)">Next</button></div>
+    }
+</AsyncView>
+@if (_m is { } now)
+{
+    <Modal Title="@($"{now.FullName}, {now.RollNumber}")" Wide OnClose="Close">
+        <div class="review">
+            <div class="stack">
+                <table class="table num-table"><thead><tr><th>Mark</th><th>Sent</th><th>On record</th></tr></thead>
+                    <tbody>@foreach (var (label, sent, old) in Rows(now)) { <tr><th scope="row">@label</th><td><strong>@sent</strong></td><td>@old</td></tr> }</tbody></table>
+                @if (_returning)
+                {
+                    <div class="field"><label for="why">What should the student correct?</label><textarea id="why" rows="3" maxlength="300" @bind="_reason"></textarea></div>
+                    <div class="actions"><button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => Decide(false)">Send back</button><button type="button" class="btn" @onclick="() => _returning = false">Cancel</button></div>
+                }
+                else
+                {
+                    <div class="actions"><button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => Decide(true)"><Icon Name="check" />Approve</button><button type="button" class="btn" @onclick="() => _returning = true">Send back</button></div>
+                    <p class="muted">The next student opens after you decide. The marksheet is deleted once approved.</p>
+                }
+            </div>
+            <div class="proof">
+                @if (_url == null) { <p role="status">Opening the marksheet…</p> }
+                else if (now.ContentType == "application/pdf") { <iframe src="@_url" title="Marksheet of @now.FullName"></iframe> }
+                else { <img src="@_url" alt="Marksheet of @now.FullName" /> }
+                <button type="button" class="btn btn-sm" disabled="@Busy" @onclick="@(() => Run(() => Api.Download($"admin/marks/{now.StudentId}/file", now.FileName)))"><Icon Name="download" />Download marksheet</button>
+            </div>
+        </div>
+    </Modal>
+}
+@code {
+    private PagedResult<MarksReviewDto>? _p;
+    private MarksReviewDto? _m;
+    private string _search = "", _dept = "", _reason = "";
+    private string? _url;
+    private int _page = 1;
+    private bool _returning;
+    private int Pages => Math.Max(1, (int)Math.Ceiling(_p!.Total / (double)_p.PageSize));
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Go(int page) { _page = page; return Fetch(); }
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh()
+    {
+        async Task Read() => _p = await Api.Get<PagedResult<MarksReviewDto>>($"admin/marks?page={_page}&search={Uri.EscapeDataString(_search)}&department={Uri.EscapeDataString(_dept)}");
+        await Read();
+        // The last request on the last page may just have been decided.
+        if (_p!.Items.Count == 0 && _page > 1) { _page = 1; await Read(); }
+    }
+
+    private static IEnumerable<(string, string, string)> Rows(MarksReviewDto m) =>
+        [("CGPA", Fmt.Num(m.Sent.Cgpa), Fmt.Mark(m.Current.Cgpa)), ("10th %", Fmt.Num(m.Sent.TenthPercent), Fmt.Mark(m.Current.TenthPercent)), ("12th / diploma %", Fmt.Num(m.Sent.TwelfthPercent), Fmt.Mark(m.Current.TwelfthPercent)), ("Active backlogs", m.Sent.ActiveBacklogs.ToString(), m.Current.ActiveBacklogs.ToString())];
+
+    private Task Open(MarksReviewDto m) => Run(() => Show(m));
+
+    private async Task Show(MarksReviewDto m)
+    {
+        Drop();
+        (_m, _returning, _reason) = (m, false, "");
+        StateHasChanged();
+        var url = await Api.OpenFile($"admin/marks/{m.StudentId}/file", m.ContentType);
+        // The officer may have moved on while it was loading.
+        if (_m == m) _url = url; else await Js.InvokeVoidAsync("campusflow.dropUrl", url);
+    }
+
+    private Task Decide(bool approve) => Run(async () =>
+    {
+        var m = _m!;
+        try { await Api.Post($"admin/marks/{m.StudentId}", new MarksDecision { Approve = approve, Reason = _reason, Version = m.Version }); }
+        catch (ApiError ex) when (ex.Status == 409)
+        {
+            // Someone else decided, or the student sent new marks. Show the queue as it is now.
+            Close();
+            await Refresh();
+            throw;
+        }
+        await Refresh();
+        if (_p!.Items.FirstOrDefault() is { } next) await Show(next); else Close();
+    }, approve ? "Marks approved." : "Sent back to the student.");
+
+    private void Close() { Drop(); _m = null; }
+    private void Drop() { if (_url is { } u) _ = Js.InvokeVoidAsync("campusflow.dropUrl", u); _url = null; }
+    public void Dispose() => Drop();
+}

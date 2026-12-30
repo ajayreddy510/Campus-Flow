@@ -25,20 +25,22 @@ public class UserRepository(AppDbContext db)
             TenthPercent = s.TenthPercent, TwelfthPercent = s.TwelfthPercent, ActiveBacklogs = s.ActiveBacklogs
         }).AsNoTracking().ToListAsync();
 
-    /// <summary>For each student holding an offer, the drives it came from.</summary>
-    public async Task<ILookup<int, int>> OfferDrivesAsync() =>
-        (await db.Registrations.Where(DriveRegistration.HoldsOffer).Select(r => new { r.StudentId, r.DriveId }).ToListAsync()).ToLookup(r => r.StudentId, r => r.DriveId);
+    /// <summary>Every offer held, by student. An offer's own pay is used once there is one.</summary>
+    public async Task<ILookup<int, HeldOffer>> OffersHeldAsync(int? studentId = null) =>
+        (await db.Registrations.Where(DriveRegistration.HoldsOffer).Where(r => studentId == null || r.StudentId == studentId)
+            .Select(r => new { r.StudentId, r.DriveId, Lpa = r.Offer != null ? r.Offer.PackageLpa : r.Drive.PackageLpa }).ToListAsync()).ToLookup(r => r.StudentId, r => new HeldOffer(r.DriveId, r.Lpa));
 
-    /// <summary>Students holding an offer, optionally ignoring offers from one drive.</summary>
-    public async Task<HashSet<int>> PlacedStudentIdsAsync(int? exceptDriveId = null) =>
+    public async Task<PlacementPolicy> PolicyAsync() => await db.Policies.AsNoTracking().FirstOrDefaultAsync() ?? new();
+
+    public async Task<HashSet<int>> PlacedStudentIdsAsync() =>
         (await db.Registrations
-            .Where(DriveRegistration.HoldsOffer).Where(r => exceptDriveId == null || r.DriveId != exceptDriveId)
+            .Where(DriveRegistration.HoldsOffer)
             .Select(r => r.StudentId).Distinct().ToListAsync()).ToHashSet();
 
-    public Task<bool> IsPlacedAsync(int studentId, int? exceptDriveId = null) =>
-        db.Registrations.Where(DriveRegistration.HoldsOffer).AnyAsync(r => r.StudentId == studentId && (exceptDriveId == null || r.DriveId != exceptDriveId));
+    public Task<bool> IsPlacedAsync(int studentId) =>
+        db.Registrations.Where(DriveRegistration.HoldsOffer).AnyAsync(r => r.StudentId == studentId);
 
-    public async Task<(List<StudentProfile> Items, int Total)> SearchStudentsAsync(string? search, string? department, int? year, int page, int size)
+    public async Task<(List<StudentProfile> Items, int Total)> SearchStudentsAsync(string? search, string? department, int? year, string? status, int page, int size)
     {
         var q = db.Students.Include(s => s.User).AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
@@ -48,6 +50,14 @@ public class UserRepository(AppDbContext db)
         }
         if (!string.IsNullOrEmpty(department)) q = q.Where(s => s.Department == department);
         if (year != null) q = q.Where(s => s.GraduationYear == year);
+        q = status switch
+        {
+            "waiting" => q.Where(s => s.User.IsActive && s.User.ActivatedAt == null),
+            "active" => q.Where(s => s.User.IsActive && s.User.ActivatedAt != null),
+            "deactivated" => q.Where(s => !s.User.IsActive),
+            "no-marks" => q.Where(s => s.User.IsActive && (s.Cgpa == 0 || s.TenthPercent == 0 || s.TwelfthPercent == 0)),
+            _ => q
+        };
         var total = await q.CountAsync();
         return (await q.OrderBy(s => s.RollNumber).Skip((page - 1) * size).Take(size).ToListAsync(), total);
     }

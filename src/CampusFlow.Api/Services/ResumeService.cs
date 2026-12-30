@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CampusFlow.Api.Services;
 
-public class ResumeService(AppDbContext db)
+public class ResumeService(AppDbContext db, SkillService skills)
 {
     public async Task<ResumeFileDto> SaveAsync(int studentId, IFormFile? file)
     {
@@ -15,6 +15,7 @@ public class ResumeService(AppDbContext db)
         var row = await db.Resumes.FirstOrDefaultAsync(r => r.StudentId == studentId);
         if (row == null) db.Resumes.Add(row = new ResumeFile { StudentId = studentId });
         (row.FileName, row.Size, row.Content, row.UploadedAt) = (name, bytes.Length, bytes, DateTime.UtcNow);
+        (row.FoundSkills, row.Readable) = skills.Read(bytes);
         await db.SaveChangesAsync();
         return new(row.FileName, row.Size, row.UploadedAt);
     }

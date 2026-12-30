@@ -6,23 +6,36 @@
 <main class="auth">
     <div class="auth-card">
         <a class="brand" href="/"><img src="favicon.svg" alt="" width="30" height="30" />CampusFlow</a>
-        <h1 tabindex="-1">Sign in</h1>
+        <h1 tabindex="-1">@(_needsCode ? "Enter your code" : "Sign in")</h1>
+        @if (Saved == true && !_needsCode) { <p class="note">Your new password is saved. Sign in with it and a code from your authenticator app.</p> }
         <EditForm Model="_form" OnValidSubmit="Submit">
             <DataAnnotationsValidator />
+            @if (_needsCode)
+            {
+                <div class="field"><label for="code">Code from your authenticator app</label><InputText id="code" autocomplete="one-time-code" maxlength="20" @bind-Value="_form.Code" /><small class="muted">Lost your phone? Enter one of your recovery codes.</small></div>
+            }
+            else
+            {
             <div class="field"><label for="email">College email</label><InputText id="email" type="email" autocomplete="username" @bind-Value="_form.Email" /><ValidationMessage For="() => _form.Email" /></div>
             <div class="field"><label for="password">Password</label><InputText id="password" type="password" autocomplete="current-password" @bind-Value="_form.Password" /><ValidationMessage For="() => _form.Password" /></div>
+            }
             @if (_error != null) { <p class="note bad" role="alert">@_error</p> }
             <button class="btn btn-primary btn-block" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
         </EditForm>
-        <p><a href="/forgot-password">Forgot your password?</a></p>
-        <p class="muted">New here? Your placement office creates your account and tells you your first password.</p>
+        @if (_needsCode) { <p><button type="button" class="link-btn" @onclick="@(() => (_needsCode, _form.Code, _form.Password, _error) = (false, null, "", null))">Use another account</button></p> }
+        else
+        {
+            <p><a href="/forgot-password">Forgot your password?</a></p>
+            <p class="muted">New here? Your placement office creates your account and tells you your first password.</p>
+        }
     </div>
 </main>
 @code {
     [SupplyParameterFromQuery] public string? Next { get; set; }
     private readonly LoginRequest _form = new();
     private string? _error;
-    private bool _busy;
+    private bool _busy, _needsCode;
+    [SupplyParameterFromQuery] public bool? Saved { get; set; }
 
     protected override void OnInitialized() { if (Session.User is { } u) Nav.NavigateTo(Session.HomeFor(u.Role), replace: true); }
 
@@ -32,6 +45,7 @@
         try
         {
             var auth = await Api.Post<AuthResponse>("auth/login", _form);
+            if (auth.NeedsCode) { if (_needsCode) _error = "Enter the code."; _needsCode = true; return; }
             if (auth.ChoosePasswordToken is { } token) { Nav.NavigateTo("/set-password?token=" + Uri.EscapeDataString(token), replace: true); return; }
             Session.SignIn(auth);
             // Only follow links inside this app.

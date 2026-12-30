@@ -41,6 +41,7 @@
             {
                 <section class="card"><h2>By graduation year</h2><PlacementTable Heading="Class of" Rows="_r.ByYear" Total="t" /></section>
             }
+            @if (_year == null) { <YearTrend Trend="_r.Trend" CanAdd="@(_department == "")" OnChanged="Refresh" /> }
             <div class="grid-2">
                 @if (_department == "") { <section class="card"><h2>Placement rate by department</h2><Bars Caption="Placement rate by department" Max="100" Items="@_r.ByDepartment.Select(d => new Bars.Item(d.Label, d.Rate, $"{Fmt.Num(d.Rate)}%"))" /></section> }
                 <section class="card"><h2>Offers by package</h2><Bars Caption="Offers by package" Items="@_r.Packages.Select(p => new Bars.Item(p.Label, p.Value, p.Value.ToString()))" />
@@ -71,7 +72,8 @@
     private static string Lpa(double? v) => v == null ? "–" : $"₹{Fmt.Num(v.Value)} LPA";
 
     protected override Task OnInitializedAsync() => Fetch();
-    private Task Fetch() => Load(async () => _r = await Api.Get<PlacementReportDto>("admin/reports/placement" + Query));
+    private Task Fetch() => Load(Refresh);
+    private async Task Refresh() => _r = await Api.Get<PlacementReportDto>("admin/reports/placement" + Query);
     private Task ChangeYear(ChangeEventArgs e) { _year = int.TryParse(e.Value?.ToString(), out var y) ? y : null; return Fetch(); }
     private Task ChangeDepartment(ChangeEventArgs e) { _department = e.Value?.ToString() ?? ""; return Fetch(); }
 }

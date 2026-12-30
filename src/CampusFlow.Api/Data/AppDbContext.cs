@@ -1,4 +1,5 @@
 using CampusFlow.Api.Models;
+using CampusFlow.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -34,6 +35,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+
+    public DbSet<MarksRequest> MarksRequests => Set<MarksRequest>();
+    public DbSet<MarksProof> MarksProofs => Set<MarksProof>();
+    public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
+    public DbSet<PlacementPolicy> Policies => Set<PlacementPolicy>();
+    public DbSet<PastYear> PastYears => Set<PastYear>();
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
+
+    /// <summary>Set when the request's token is checked. Null for background work.</summary>
+    public Actor? Actor { get; set; }
+    /// <summary>Off while sample data is added.</summary>
+    public bool KeepActivity { get; set; } = true;
+
+    /// <summary>Adds a line for something the change tracker cannot show. Saved with the next change.</summary>
+    public void Log(ActivityArea area, string subject, string detail) => Activity.Add(ActivityTrail.Entry(Actor, area, subject, detail));
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        var lines = KeepActivity ? await ActivityTrail.CollectAsync(this, ct) : [];
+        Activity.AddRange(lines);
+        try { return await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct); }
+        catch
+        {
+            // Nothing was saved, so a retry must not log it twice.
+            foreach (var line in lines) Entry(line).State = EntityState.Detached;
+            throw;
+        }
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -160,6 +189,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Endpoint).IsUnique();
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        b.Entity<MarksRequest>(e =>
+        {
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.Status, x.SubmittedAt });
+            e.HasOne(x => x.Student).WithOne().HasForeignKey<MarksRequest>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<MarksProof>(e =>
+        {
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.HasOne<StudentProfile>().WithOne().HasForeignKey<MarksProof>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // No link to the accounts, so the log outlives them.
+        b.Entity<ActivityEntry>().HasIndex(x => x.At);
+        b.Entity<PlacementPolicy>(e => { e.Property(x => x.Id).ValueGeneratedNever(); e.Ignore(x => x.IsSet); });
+        b.Entity<PastYear>(e => { e.HasKey(x => x.Year); e.Property(x => x.Year).ValueGeneratedNever(); });
+        b.Entity<RecoveryCode>().HasIndex(x => new { x.UserId, x.CodeHash }).IsUnique();
         b.Entity<OutboxMessage>().HasIndex(x => new { x.Status, x.NextAttemptAt });
     }
 

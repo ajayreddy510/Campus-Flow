@@ -1,0 +1,46 @@
+@page "/manage/rules"
+@attribute [Authorize(Roles = "Admin")]
+@inherits PageBase
+<PageTitle>Placement rules · CampusFlow</PageTitle>
+<div class="page-head"><div class="grow"><h1 tabindex="-1">Placement rules</h1><p>Decide when a student who already holds an offer may apply for another drive.</p></div></div>
+<AsyncView Loading="Loading" Error="@LoadError" OnRetry="Fetch">
+    <EditForm Model="_f" OnValidSubmit="Save" class="card stack">
+        <DataAnnotationsValidator />
+        <label class="check"><input type="checkbox" checked="@_byPackage" @onchange="@(e => { _byPackage = e.Value is true; _f!.HigherPackageLpa = _byPackage ? 10 : null; })" />Allow drives that pay at least a set package</label>
+        @if (_byPackage) { <div class="field indent"><label for="r-l">Package, in lakhs per annum</label><InputNumber id="r-l" step="any" @bind-Value="_f!.HigherPackageLpa" /><ValidationMessage For="() => _f!.HigherPackageLpa" /></div> }
+        <label class="check"><input type="checkbox" checked="@_byIncrease" @onchange="@(e => { _byIncrease = e.Value is true; _f!.IncreasePercent = _byIncrease ? 50 : null; })" />Allow drives that pay more than the student's best offer</label>
+        @if (_byIncrease) { <div class="field indent"><label for="r-i">At least this much more, in percent</label><InputNumber id="r-i" step="any" @bind-Value="_f!.IncreasePercent" /><ValidationMessage For="() => _f!.IncreasePercent" /></div> }
+        <p class="note"><span>@Summary</span></p>
+        <p class="muted">An officer can still open one drive to every placed student, in that drive's eligibility settings. A drive with no yearly package never counts as higher. Changing these rules does not remove registrations already made.</p>
+        <div class="actions"><button class="btn btn-primary" disabled="@Busy">Save rules</button></div>
+    </EditForm>
+</AsyncView>
+@code {
+    private PlacementRulesForm? _f;
+    private bool _byPackage, _byIncrease;
+
+    private string Summary
+    {
+        get
+        {
+            var (lpa, more) = (_f!.HigherPackageLpa, _f.IncreasePercent);
+            if (lpa == null && more == null) return "Now: a student with an offer cannot apply for other drives.";
+            // A worked example is easier to check than a rule.
+            const double held = 6;
+            var needed = Math.Max(lpa ?? 0, more == null ? 0 : Math.Round(held * (1 + more.Value / 100), 2));
+            return $"For example, a student holding an offer of {held} LPA can apply for drives paying {Fmt.Num(needed)} LPA or more.";
+        }
+    }
+
+    protected override Task OnInitializedAsync() => Fetch();
+    private Task Fetch() => Load(async () =>
+    {
+        _f = await Api.Get<PlacementRulesForm>("admin/rules");
+        (_byPackage, _byIncrease) = (_f.HigherPackageLpa != null, _f.IncreasePercent != null);
+    });
+    private Task Save()
+    {
+        if (_byPackage && _f!.HigherPackageLpa == null || _byIncrease && _f!.IncreasePercent == null) { Toasts.Error("Enter a number, or clear the tick."); return Task.CompletedTask; }
+        return Run(() => Api.Put("admin/rules", _f!), "Rules saved.");
+    }
+}

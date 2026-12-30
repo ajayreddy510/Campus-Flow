@@ -10,13 +10,13 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusFlow.Api.Services;
 
 /// <summary>Student and staff accounts. Officers manage students; only admins manage staff.</summary>
-public class AdminService(AppDbContext db, UserRepository users, AuthService auth)
+public class AdminService(AppDbContext db, UserRepository users, AuthService auth, MarksService marks, TwoStepService twoStep)
 {
-    public async Task<PagedResult<StudentAccountDto>> StudentsAsync(string? search, string? department, int? year, int page)
+    public async Task<PagedResult<StudentAccountDto>> StudentsAsync(string? search, string? department, int? year, string? status, int page)
     {
         const int size = 25;
         page = Math.Max(1, page);
-        var (items, total) = await users.SearchStudentsAsync(search, department, year, page, size);
+        var (items, total) = await users.SearchStudentsAsync(search, department, year, status, page, size);
         var placed = await users.PlacedStudentIdsAsync();
         return new(items.Select(s => new StudentAccountDto(ToDto(s.User), Academic(s), placed.Contains(s.UserId))).ToList(), total, page, size);
     }
@@ -133,7 +133,32 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
         ["Name", "Email", "Roll number", "Department", "Program", "Graduation year", "CGPA", "10th percentage", "12th percentage", "Active backlogs", "Phone", "Personal email"],
         [["Example Student", "student@college.edu", "23CS0001", "CSE", "B.Tech", DateTime.UtcNow.Year + 1, 8.2, 91.5, 88, 0, "", ""]]);
 
+    // ---------- Who has signed in ----------
+
+    public async Task<SignInProgressDto> SignInsAsync(int? year) => new(
+        (await db.Students.Where(s => s.User.IsActive && (year == null || s.GraduationYear == year)).GroupBy(s => s.Department).Select(g => new
+        {
+            g.Key, Students = g.Count(), SignedIn = g.Sum(s => s.User.ActivatedAt != null ? 1 : 0), WithMarks = g.Sum(s => s.Cgpa > 0 && s.TenthPercent > 0 && s.TwelfthPercent > 0 ? 1 : 0)
+        }).ToListAsync()).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new SignInRowDto(g.Key, g.Students, g.SignedIn, g.WithMarks)).ToList(),
+        await db.Students.Where(s => s.User.IsActive).Select(s => s.GraduationYear).Distinct().OrderByDescending(y => y).ToListAsync());
+
+    public async Task<byte[]> NotSignedInAsync(int? year) => TabularFile.ToXlsx("Not signed in", ["Department", "Roll number", "Name", "College email", "Personal email", "Phone", "Graduation year"],
+        (await db.Students.Where(s => s.User.IsActive && s.User.ActivatedAt == null && (year == null || s.GraduationYear == year)).OrderBy(s => s.Department).ThenBy(s => s.RollNumber)
+            .Select(s => new { s.Department, s.RollNumber, s.User.FullName, s.User.Email, s.PersonalEmail, s.Phone, s.GraduationYear }).ToListAsync())
+        .Select(s => new object?[] { s.Department, s.RollNumber, s.FullName, s.Email, s.PersonalEmail ?? "", s.Phone ?? "", s.GraduationYear }));
+
     // ---------- Staff ----------
+
+    /// <summary>For an officer who lost their phone and recovery codes.</summary>
+    public async Task TurnOffTwoStepAsync(int id, int actorId)
+    {
+        var user = await users.FindAsync(id) ?? throw ApiException.NotFound("Account");
+        if (user.Id == actorId) throw ApiException.Conflict("Turn off your own two-step sign-in on your account page.");
+        if (!user.TwoStepOn) return;
+        await twoStep.TurnOffAsync(user);
+        db.Log(ActivityArea.Accounts, ActivityTrail.Name(user), "Two-step sign-in turned off by the admin");
+        await db.SaveChangesAsync();
+    }
 
     public async Task<List<AccountDto>> StaffAsync() => (await users.StaffAsync()).Select(ToDto).ToList();
 
@@ -164,6 +189,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
         var going = SampleUsers.Where(u => withOfficer || u.Role == UserRole.Student);
         await db.Outbox.Where(o => going.Any(u => u.Id == o.UserId)).ExecuteDeleteAsync();
         await going.ExecuteDeleteAsync();
+        db.Log(ActivityArea.Settings, "Sample data", withOfficer ? "Sample students, officer and drives removed" : "Sample students removed");
         // Without this mark, an empty database would get the samples again at the next start.
         if (!await db.Secrets.AnyAsync(s => s.Name == Seeder.RemovedMark)) db.Secrets.Add(new AppSecret { Name = Seeder.RemovedMark, Value = DateTime.UtcNow.ToString("O") });
         await db.SaveChangesAsync();
@@ -185,6 +211,8 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     {
         var user = await RequireManageableAsync(id, actorIsAdmin);
         if (!user.IsActive) throw ApiException.Conflict("Reactivate the account first.");
+        // Whoever holds the link can set the password, so it matters who made it.
+        db.Log(ActivityArea.Accounts, ActivityTrail.Name(user), user.ActivatedAt == null ? "Activation link created" : "Password reset link created");
         return await auth.SendLinkAsync(user);
     }
 
@@ -201,7 +229,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     {
         var s = await users.FindStudentAsync(studentId) ?? throw ApiException.NotFound("Profile");
         return new(Academic(s), new ProfileForm { Phone = s.Phone, Skills = s.Skills, ResumeUrl = s.ResumeUrl, LinkedInUrl = s.LinkedInUrl, GitHubUrl = s.GitHubUrl }, await users.IsPlacedAsync(studentId),
-            await db.Resumes.Where(r => r.StudentId == studentId).Select(r => new ResumeFileDto(r.FileName, r.Size, r.UploadedAt)).FirstOrDefaultAsync());
+            await db.Resumes.Where(r => r.StudentId == studentId).Select(r => new ResumeFileDto(r.FileName, r.Size, r.UploadedAt)).FirstOrDefaultAsync(), await marks.MineAsync(studentId));
     }
 
     public async Task UpdateProfileAsync(int studentId, ProfileForm f)
@@ -242,7 +270,7 @@ public class AdminService(AppDbContext db, UserRepository users, AuthService aut
     private static string MatchDepartment(string text) =>
         Catalog.Departments.FirstOrDefault(d => TabularFile.Normalise(d) == TabularFile.Normalise(text)) ?? text;
 
-    private static AccountDto ToDto(User u) => new(u.Id, u.FullName, u.Email, u.Role, u.IsActive, u.ActivatedAt != null, u.CreatedAt, u.LastLoginAt);
+    private static AccountDto ToDto(User u) => new(u.Id, u.FullName, u.Email, u.Role, u.IsActive, u.ActivatedAt != null, u.CreatedAt, u.LastLoginAt, u.TwoStepOn);
 
     private static StudentForm Academic(StudentProfile s) => new()
     {

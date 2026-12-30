@@ -20,6 +20,7 @@ services.AddSingleton<SigningKeyService>();
 services.AddSingleton<PushService>();
 services.AddSingleton<EmailSender>();
 services.AddSingleton<OutboxSignal>();
+services.AddSingleton<SiteUse>();
 services.AddHttpClient("email", c => c.Timeout = TimeSpan.FromSeconds(20));
 
 services.AddScoped<UserRepository>();
@@ -106,11 +107,14 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await DatabaseSetup.PrepareAsync(db);
+    await DatabaseMove.RunAsync(db, config, app.Logger);
     await app.Services.GetRequiredService<SigningKeyService>().LoadAsync(db);
     await app.Services.GetRequiredService<PushService>().LoadAsync(db);
     await Seeder.RunAsync(db, config, app.Environment.IsDevelopment(), app.Logger);
 }
 
+var use = app.Services.GetRequiredService<SiteUse>();
+app.Use((http, next) => { if (http.Request.Path.StartsWithSegments("/api")) use.Seen(); return next(http); });
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors();

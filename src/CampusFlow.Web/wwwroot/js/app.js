@@ -26,6 +26,7 @@ window.campusflow = {
         Object.assign(document.createElement('a'), { href: url, download: name }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+    hidden: () => document.hidden,
     // The report has its own print layout; browsers offer "Save as PDF" in the same dialog.
     print() { window.print(); },
     async copy(text) {

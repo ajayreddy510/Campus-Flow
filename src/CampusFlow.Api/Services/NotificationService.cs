@@ -11,7 +11,8 @@ public class OutboxSignal
 {
     private readonly SemaphoreSlim _gate = new(0, 1);
     public void Wake() { try { _gate.Release(); } catch (SemaphoreFullException) { } }
-    public Task WaitAsync(TimeSpan timeout, CancellationToken ct) => _gate.WaitAsync(timeout, ct);
+    /// <summary>True when woken by a new message, false when the time ran out.</summary>
+    public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => _gate.WaitAsync(timeout, ct);
 }
 
 public class NotificationService(AppDbContext db, AppOptions options, OutboxSignal signal)

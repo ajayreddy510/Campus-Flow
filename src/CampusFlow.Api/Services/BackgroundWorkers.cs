@@ -8,17 +8,25 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusFlow.Api.Services;
 
 /// <summary>Delivers queued email and push messages, retrying with growing delays.</summary>
-public class DeliveryWorker(IServiceScopeFactory scopes, OutboxSignal signal, ILogger<DeliveryWorker> log) : BackgroundService
+public class DeliveryWorker(IServiceScopeFactory scopes, OutboxSignal signal, SiteUse use, ILogger<DeliveryWorker> log) : BackgroundService
 {
     private const int MaxAttempts = 5;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var (lastRun, woken) = (DateTime.MinValue, true);
         while (!ct.IsCancellationRequested)
         {
-            try { while (await DeliverBatchAsync(ct) > 0) { } }
+            try
+            {
+                if (woken || use.ShouldRun(lastRun, DateTime.UtcNow))
+                {
+                    lastRun = DateTime.UtcNow;
+                    while (await DeliverBatchAsync(ct) > 0) { }
+                }
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Delivery pass failed"); }
-            try { await signal.WaitAsync(TimeSpan.FromMinutes(1), ct); } catch (OperationCanceledException) { return; }
+            try { woken = await signal.WaitAsync(TimeSpan.FromMinutes(1), ct); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -55,17 +63,22 @@ public class DeliveryWorker(IServiceScopeFactory scopes, OutboxSignal signal, IL
 }
 
 /// <summary>Closes drives at their deadline, sends last-day, interview and offer reminders and submits timed-out attempts.</summary>
-public class HousekeepingWorker(IServiceScopeFactory scopes, AppOptions options, ILogger<HousekeepingWorker> log) : BackgroundService
+public class HousekeepingWorker(IServiceScopeFactory scopes, AppOptions options, SiteUse use, ILogger<HousekeepingWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var lastRun = DateTime.MinValue;
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
         do
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await RunAsync(scope.ServiceProvider, options);
+                if (use.ShouldRun(lastRun, DateTime.UtcNow))
+                {
+                    lastRun = DateTime.UtcNow;
+                    await using var scope = scopes.CreateAsyncScope();
+                    await RunAsync(scope.ServiceProvider, options);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Housekeeping failed"); }
             try { if (!await timer.WaitForNextTickAsync(ct)) return; } catch (OperationCanceledException) { return; }

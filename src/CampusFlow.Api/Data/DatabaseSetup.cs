@@ -11,7 +11,7 @@ public static class DatabaseSetup
     /// </summary>
     public static void AddDatabase(this IServiceCollection services, IConfiguration config)
     {
-        var url = config["DATABASE_URL"];
+        var url = Url(config);
         services.AddDbContext<AppDbContext>(options =>
         {
             if (!string.IsNullOrWhiteSpace(url))
@@ -21,20 +21,31 @@ public static class DatabaseSetup
         });
     }
 
+    /// <summary>PERMANENT_DATABASE_URL wins, see <see cref="DatabaseMove"/>.</summary>
+    public static string? Url(IConfiguration config) => config["PERMANENT_DATABASE_URL"] is { Length: > 0 } url ? url : config["DATABASE_URL"];
+
     public static string ToConnectionString(string url)
     {
+        // Neon's copy button gives a whole psql command, with the address in quotes.
+        url = url.Trim();
+        if (url.StartsWith("psql ")) url = url[5..];
+        url = url.Trim(' ', '\'', '"');
         if (!url.StartsWith("postgres://") && !url.StartsWith("postgresql://")) return url;
         var uri = new Uri(url);
         var user = uri.UserInfo.Split(':', 2);
         var builder = new NpgsqlConnectionStringBuilder
         {
-            Host = uri.Host,
+            // Neon's shared "-pooler" address drops session settings this app relies on. It has its own pool, so it connects directly.
+            Host = uri.Host.EndsWith(".neon.tech") ? uri.Host.Replace("-pooler.", ".") : uri.Host,
             Port = uri.Port > 0 ? uri.Port : 5432,
             Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
             Username = Uri.UnescapeDataString(user[0]),
             Password = user.Length > 1 ? Uri.UnescapeDataString(user[1]) : null,
             SslMode = uri.Query.Contains("sslmode=require") ? SslMode.Require : SslMode.Prefer,
-            MaxPoolSize = 20
+            MaxPoolSize = 20,
+            // A free database may sleep after five idle minutes and cut open connections, so let go of them first. Waking takes a moment.
+            ConnectionIdleLifetime = 60,
+            Timeout = 30
         };
         return builder.ConnectionString;
     }

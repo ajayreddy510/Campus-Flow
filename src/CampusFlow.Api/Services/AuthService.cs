@@ -39,7 +39,7 @@ public class AuthService(AppDbContext db, UserRepository users, SigningKeyServic
         if (user?.PasswordHash == null || !ok)
         {
             if (user != null) await CountFailureAsync(user);
-            throw new ApiException(401, "Email or password is incorrect. If your account is new, use the activation link first.");
+            throw new ApiException(401, "Email or password is incorrect. If this is your first time here, ask the placement office to check that you are on the student list.");
         }
         if (!user.IsActive) throw ApiException.Forbidden("This account has been deactivated. Contact the placement office.");
         if (user.TwoStepOn)
